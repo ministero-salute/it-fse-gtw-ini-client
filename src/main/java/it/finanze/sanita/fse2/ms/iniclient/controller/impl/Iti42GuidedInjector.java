@@ -13,10 +13,13 @@ package it.finanze.sanita.fse2.ms.iniclient.controller.impl;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.xml.namespace.QName;
@@ -169,7 +172,7 @@ public class Iti42GuidedInjector {
             @Parameter(description = "Selezione codice - nome del tipo struttura.", example = "Ospedale - Ospedale") @RequestParam String healthcareFacilityTypeCode,
             @Parameter(description = "Selezione codice - nome dell'assetto organizzativo.", example = "AD_PSC001 - Allergologia") @RequestParam String practiceSettingCode,
             @Parameter(description = "Selezione codice LOINC - nome del tipo documento.", example = "11502-2 - Referto di Laboratorio") @RequestParam String typeCode,
-            @Parameter(description = "Selezioni codice - nome evento; almeno una, ripetere il parametro per più valori. Tutti i valori sono disponibili; quelli con costante interna prefissata da underscore sono in fondo. Esempio illustrativo da adattare al documento.", example = "[\"J07AC - Anthrax vaccines\"]") @RequestParam List<String> eventCodes,
+            @Parameter(description = "Selezioni codice - nome evento opzionali; omettere se assenti, ripetere il parametro per più valori. Tutti i valori sono disponibili; quelli con costante interna prefissata da underscore sono in fondo. Esempio illustrativo da adattare al documento.", example = "[\"J07AC - Anthrax vaccines\"]") @RequestParam(required = false) List<String> eventCodes,
 
             @Parameter(description = "Autore clinico del documento; esempio XCN completo, copiato senza derivazioni dall'operatore SAML.",
                     example = "VRDLRA80A41H501U^Verdi^Laura^^^^^^&2.16.840.1.113883.2.9.4.3.2&ISO") @RequestParam String authorPerson,
@@ -198,14 +201,16 @@ public class Iti42GuidedInjector {
         descriptions = optionalValues(descriptions);
         referenceIds = optionalValues(referenceIds);
         // Labels can contain commas. Use repeated raw form values, not Spring's comma-split List binding.
-        administrativeRequests = java.util.Arrays.asList(httpRequest.getParameterValues("administrativeRequests"));
-        eventCodes = java.util.Arrays.asList(httpRequest.getParameterValues("eventCodes"));
+        administrativeRequests = Arrays.asList(httpRequest.getParameterValues("administrativeRequests"));
+        String[] rawEventCodes = httpRequest.getParameterValues("eventCodes");
+        eventCodes = rawEventCodes == null ? List.of() : Arrays.stream(rawEventCodes)
+                .filter(value -> optionalText(value) != null).toList();
         for (var selection : List.of(administrativeRequests, eventCodes)) {
-            if (selection.isEmpty() || selection.size() > 100 || selection.stream().anyMatch(java.util.Objects::isNull)) {
+            if (selection.size() > 100 || selection.stream().anyMatch(Objects::isNull)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid selection list");
             }
         }
-        var listParameters = java.util.Set.of("administrativeRequests", "eventCodes", "descriptions", "referenceIds");
+        var listParameters = Set.of("administrativeRequests", "eventCodes", "descriptions", "referenceIds");
         httpRequest.getParameterMap().forEach((name, values) -> {
             if (values.length != 1 && !listParameters.contains(name)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Repeated single-valued parameter");

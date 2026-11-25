@@ -62,7 +62,7 @@ public final class GuidedInputValidation {
         require(input.submissionSourceId().matches(OID), "submissionSourceId");
         require(input.resourceHl7Type().matches("\\('(?:[0-9]+-[0-9]+\\^\\^2\\.16\\.840\\.1\\.113883\\.6\\.1)'(?:,'[0-9]+-[0-9]+\\^\\^2\\.16\\.840\\.1\\.113883\\.6\\.1')*\\)"), "resourceHl7Type");
         require(input.documentSubjectApplication().matches("[^\\^]+\\^[^\\^]+\\^[^\\^]+"), "documentSubjectApplication");
-        require(input.eventCodes() != null && !input.eventCodes().isEmpty(), "eventCodes");
+        if (input.eventCodes() != null) require(input.eventCodes().size() <= 100, "eventCodes");
         require(input.administrativeRequests() != null && !input.administrativeRequests().isEmpty(), "administrativeRequests");
 
         timestamp(input.creationTime(), "creationTime");

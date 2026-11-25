@@ -43,6 +43,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.opensaml.xml.security.x509.BasicX509Credential;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -199,14 +203,14 @@ class Iti42SoapParityTest {
             var injector = new Iti42GuidedInjector(preparedForge, security, govway, shield,
                     mock(AuditIniSrv.class), mock(IConfigSRV.class));
 
-            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(injector).build();
-            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            var mvc = MockMvcBuilders.standaloneSetup(injector).build();
+            mvc.perform(MockMvcRequestBuilders
                             .post("/internal/iti-42/guided").param("dryRun", "false")
-                            .contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
+                            .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                             .params(GuidedTestParameters.valid()))
-                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
-                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.outcome").value("INI_SUCCESS"))
-                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.upstreamHttpStatus").value(200));
+                    .andExpect(MockMvcResultMatchers.status().isOk())
+                    .andExpect(MockMvcResultMatchers.jsonPath("$.outcome").value("INI_SUCCESS"))
+                    .andExpect(MockMvcResultMatchers.jsonPath("$.upstreamHttpStatus").value(200));
             verify(shield).validate(any()); // Executed by the real outbound JAX-WS handler.
             verifyNoInteractions(security); // Loopback HTTP only.
 
@@ -223,6 +227,44 @@ class Iti42SoapParityTest {
             assertEquals(request.messageId(), wireXml.getElementsByTagNameNS(WSA, "MessageID").item(0).getTextContent());
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("Guided CREATE accepts omitted or blank event codes and free-text conservazioneANorma")
+    void guidedOptionalEventCodes() throws Exception {
+        try (var context = new AnnotationConfigApplicationContext();
+                var signing = mockStatic(SigningCredentialSingleton.class)) {
+            context.scan(ShieldAssertionEngine.class.getPackageName());
+            context.refresh();
+            signing.when(() -> SigningCredentialSingleton.getInstance(config)).thenReturn(credential);
+            var security = mock(ISecuritySRV.class);
+            var injector = new Iti42GuidedInjector(forge, security, new GovwayCfg(),
+                    context.getBean(ShieldAssertionEngine.class), mock(AuditIniSrv.class), mock(IConfigSRV.class));
+            var mvc = MockMvcBuilders.standaloneSetup(injector).build();
+
+            for (String value : new String[] { null, "", "   " }) {
+                var parameters = GuidedTestParameters.valid();
+                parameters.remove("eventCodes");
+                if (value != null) parameters.add("eventCodes", value);
+                parameters.set("conservazioneANorma", "custom-repository-type");
+                var response = mvc.perform(MockMvcRequestBuilders
+                                .post("/internal/iti-42/guided")
+                                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                                .params(parameters))
+                        .andExpect(MockMvcResultMatchers.status().isOk())
+                        .andReturn().getResponse();
+                var soap = MessageFactory.newInstance(SOAPConstants.SOAP_1_2_PROTOCOL).createMessage(null,
+                        new ByteArrayInputStream(response.getContentAsByteArray()));
+                var xml = serialized(soap);
+                var classifications = xml.getElementsByTagNameNS(RIM, "Classification");
+                for (int i = 0; i < classifications.getLength(); i++) {
+                    assertNotEquals(ClassificationEnum.EVENT_CODE.getClassificationScheme(),
+                            ((Element) classifications.item(i)).getAttribute("classificationScheme"));
+                }
+                assertTrue(response.getContentAsString().contains("custom-repository-type"));
+            }
+            verifyNoInteractions(security);
         }
     }
 
