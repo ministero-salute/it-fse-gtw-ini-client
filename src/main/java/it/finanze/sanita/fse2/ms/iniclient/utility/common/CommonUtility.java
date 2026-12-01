@@ -15,6 +15,7 @@ import static it.finanze.sanita.fse2.ms.iniclient.utility.common.SamlBodyBuilder
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import javax.xml.bind.JAXBElement;
@@ -30,10 +31,13 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.DocumentTreeDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.JWTPayloadDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.SubmissionSetEntryDTO;
 import it.finanze.sanita.fse2.ms.iniclient.enums.DocumentTypeEnum;
+import it.finanze.sanita.fse2.ms.iniclient.enums.ExternalIdentifierEnum;
 import it.finanze.sanita.fse2.ms.iniclient.utility.JsonUtility;
 import lombok.extern.slf4j.Slf4j;
+import oasis.names.tc.ebxml_regrep.xsd.lcm._3.SubmitObjectsRequest;
 import oasis.names.tc.ebxml_regrep.xsd.query._3.AdhocQueryResponse;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.ClassificationType;
+import oasis.names.tc.ebxml_regrep.xsd.rim._3.ExternalIdentifierType;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.ExtrinsicObjectType;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.IdentifiableType;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.LocalizedStringType;
@@ -157,6 +161,35 @@ public class CommonUtility {
      */
     public static boolean checkMetadata(AdhocQueryResponse queryResponse) {
         return queryResponse != null && queryResponse.getRegistryObjectList() != null && !CollectionUtils.isEmpty(queryResponse.getRegistryObjectList().getIdentifiable());
+    }
+
+    /**
+     * Estrae l'identificativo documento (XDSDocumentEntry.uniqueId) dall'ExtrinsicObject della richiesta di update.
+     * Usato solo per la tracciatura: restituisce null se il dato non è presente, senza sollevare eccezioni.
+     * @param request richiesta di update già deserializzata da marshallData
+     * @return idDoc oppure null
+     */
+    public static String extractUniqueIdFromSubmitObjectsRequest(SubmitObjectsRequest request) {
+        try {
+            if (request == null || request.getRegistryObjectList() == null) {
+                return null;
+            }
+            return request.getRegistryObjectList().getIdentifiable().stream()
+                    .filter(Objects::nonNull)
+                    .map(JAXBElement::getValue)
+                    .filter(ExtrinsicObjectType.class::isInstance)
+                    .map(ExtrinsicObjectType.class::cast)
+                    .flatMap(extrinsicObject -> extrinsicObject.getExternalIdentifier().stream())
+                    .filter(Objects::nonNull)
+                    .filter(externalIdentifier -> ExternalIdentifierEnum.UnIQUE_ID.getClassificationScheme().equals(externalIdentifier.getIdentificationScheme()))
+                    .map(ExternalIdentifierType::getValue)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        } catch (Exception e) {
+            log.warn("Impossibile estrarre uniqueId dalla richiesta di update per il log", e);
+            return null;
+        }
     }
 
     /**
