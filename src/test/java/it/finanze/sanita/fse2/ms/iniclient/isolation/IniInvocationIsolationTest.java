@@ -151,9 +151,10 @@ class IniInvocationIsolationTest {
         var response = result(error ? "Error" : WARNING, "XDSRegistryError", "update detail");
         when(client.sendUpdateData(eq(body), any(), eq("workflow"), any())).thenReturn(response);
         when(client.sendUpdateV2Data(eq(body), any(), eq("workflow"), any())).thenReturn(response);
-        if (error) assertTrue(assertThrows(BusinessException.class,
-                () -> service.updateByRequestBody(body, request, v2)).getCause().getMessage().contains("update detail"));
-        else assertTrue(service.updateByRequestBody(body, request, v2).getEsito());
+        var actual = service.updateByRequestBody(body, request, v2);
+        // An INI rejection is returned as esito=false (no exception), so that callers can start the async retry
+        assertEquals(!error, actual.getEsito());
+        if (error) assertTrue(actual.getMessage().contains("update detail"));
         if (v2) {
             verify(client).sendUpdateV2Data(eq(body), any(), eq("workflow"), any());
             verify(client, never()).sendUpdateData(any(), any(), any(), any());
