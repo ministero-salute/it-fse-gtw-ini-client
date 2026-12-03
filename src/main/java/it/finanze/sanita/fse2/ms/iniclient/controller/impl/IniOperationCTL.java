@@ -36,6 +36,8 @@ import it.finanze.sanita.fse2.ms.iniclient.config.mongo.MongoDatabaseCFG;
 import it.finanze.sanita.fse2.ms.iniclient.config.mongo.MongoPropertiesCFG;
 import it.finanze.sanita.fse2.ms.iniclient.controller.IIniOperationCTL;
 import it.finanze.sanita.fse2.ms.iniclient.dto.DeleteRequestDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.DocumentEntryDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.DocumentTreeDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.GetMergedMetadatiDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.GetMetadatiReqDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.GetReferenceReqDTO;
@@ -62,6 +64,7 @@ import it.finanze.sanita.fse2.ms.iniclient.service.IIniInvocationSRV;
 import it.finanze.sanita.fse2.ms.iniclient.service.IIssuerSRV;
 import it.finanze.sanita.fse2.ms.iniclient.utility.JsonUtility;
 import it.finanze.sanita.fse2.ms.iniclient.utility.RequestUtility;
+import it.finanze.sanita.fse2.ms.iniclient.utility.common.CommonUtility;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import oasis.names.tc.ebxml_regrep.xsd.lcm._3.SubmitObjectsRequest;
@@ -270,8 +273,10 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 		}
 
 		IssuerETY issuer = null;
+		// The new document copies the EDSpublished slot of the replaced one, as is:
+		// if the replaced document had no slot, none is written (null).
+		String edsPublished = extractEdsPublished(iniETY);
 		if (!iniCFG.isMockEnable()) {
-			String edsPublished = resolveEdsPublished(iniETY.getIssuer(), null);
 			res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE, iniETY, edsPublished);
 		} else {
 			issuer = issuserSRV.findByIssuer(iniETY.getIssuer());
@@ -280,10 +285,8 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 				mocked = issuer.getMock();
 			}
 			if (!mocked) {
-				String edsPublished = resolveEdsPublished(iniETY.getIssuer(), issuer);
 				res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE, iniETY, edsPublished);
 			} else {
-				String edsPublished = resolveEdsPublished(iniETY.getIssuer(), issuer);
 				res = iniMockInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE, edsPublished);
 			}
 		}
@@ -292,9 +295,36 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 				Constants.Logs.TRACE_ID_LOG, traceInfoDTO.getTraceID(),
 				Constants.Logs.WORKFLOW_INSTANCE_ID, workflowInstanceId);
 
-		boolean mockUar = isMockUar(iniETY.getIssuer(), issuer);
+		// mockEds must reflect the slot actually written: unless the document inherits
+		// EDSpublished=TRUE from the replaced one, the indexer must not call EDS.
+		boolean mockUar = !"TRUE".equals(edsPublished);
 
 		return new IniTraceResponseDTO(getLogTraceInfo(), res.getEsito(), res.getMessage(),mockUar);
+	}
+
+	/**
+	 * EDSpublished value to write for the new document (the replaced document's value),
+	 * carried by the dispatcher inside the already decrypted document entry.
+	 *
+	 * @return {@code "TRUE"} or {@code "FALSE"} (case-insensitive, surrounding blanks ignored);
+	 *         {@code null} if missing or not a valid value, in which case no slot is written
+	 */
+	private static String extractEdsPublished(final IniEdsInvocationETY iniETY) {
+		DocumentTreeDTO tree = RequestUtility.extractDocumentsFromMetadata(iniETY.getMetadata());
+		DocumentEntryDTO documentEntry = tree.getDocumentEntry() != null
+				? CommonUtility.extractDocumentEntry(tree.getDocumentEntry()) : null;
+		String value = documentEntry != null ? documentEntry.getEdsPublished() : null;
+		if (value == null) {
+			return null;
+		}
+		value = value.trim();
+		if ("TRUE".equalsIgnoreCase(value)) {
+			return "TRUE";
+		}
+		if ("FALSE".equalsIgnoreCase(value)) {
+			return "FALSE";
+		}
+		return null;
 	}
 
 	@Override

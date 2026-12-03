@@ -70,14 +70,35 @@ class IniControllerIsolationTest {
                     .append("tokenEntry",new Document("payload",binary));
             entity.setMetadata(List.of(metadata, new Document()));
             when(real.findByWII(eq("workflow"),eq(operation),any())).thenReturn(entity);
-            when(real.publishOrReplaceOnIni(eq("workflow"),eq(operation),same(entity),eq("TRUE"))).thenReturn(outcome());
-            when(simulated.publishOrReplaceOnIni("workflow",operation,"TRUE")).thenReturn(outcome());
+            String expected = operation == ProcessorOperationEnum.PUBLISH ? "TRUE" : null;
+            when(real.publishOrReplaceOnIni(eq("workflow"),eq(operation),same(entity),eq(expected))).thenReturn(outcome());
+            when(simulated.publishOrReplaceOnIni("workflow",operation,expected)).thenReturn(outcome());
             accepted(operation == ProcessorOperationEnum.PUBLISH ? controller.create("workflow",null) : controller.replace("workflow",null));
             assertSame(decrypted,metadata.get("documentEntry"));
             assertSame(decrypted,metadata.get("submissionSetEntry"));
             assertSame(decrypted,metadata.get("tokenEntry",Document.class).get("payload"));
-            if (mode >= 2) verify(simulated).publishOrReplaceOnIni("workflow",operation,"TRUE");
-            else verify(real).publishOrReplaceOnIni("workflow",operation,entity,"TRUE");
+            if (mode >= 2) verify(simulated).publishOrReplaceOnIni("workflow",operation,expected);
+            else verify(real).publishOrReplaceOnIni("workflow",operation,entity,expected);
+        }
+    }
+
+    @ParameterizedTest @ValueSource(ints = {0,1,2,3})
+    void replaceInheritsEdsPublishedFromReplacedDocument(int mode) {
+        route(mode);
+        for (String previous : new String[] {"FALSE", "TRUE", null}) {
+            clearInvocations(real, simulated);
+            String expected = previous;
+            var entity = new IniEdsInvocationETY(); entity.setIssuer("issuer");
+            entity.setMetadata(List.of(new Document("documentEntry", previous == null ? new Document()
+                    : new Document("edsPublished", previous))));
+            when(real.findByWII(eq("workflow"),eq(ProcessorOperationEnum.REPLACE),any())).thenReturn(entity);
+            when(real.publishOrReplaceOnIni(eq("workflow"),eq(ProcessorOperationEnum.REPLACE),same(entity),any())).thenReturn(outcome());
+            when(simulated.publishOrReplaceOnIni(eq("workflow"),eq(ProcessorOperationEnum.REPLACE),any())).thenReturn(outcome());
+            var response = controller.replace("workflow",null);
+            accepted(response);
+            assertEquals(!"TRUE".equals(expected), response.getMockEds(), "previous=" + previous);
+            if (mode >= 2) verify(simulated).publishOrReplaceOnIni("workflow",ProcessorOperationEnum.REPLACE,expected);
+            else verify(real).publishOrReplaceOnIni("workflow",ProcessorOperationEnum.REPLACE,entity,expected);
         }
     }
 
