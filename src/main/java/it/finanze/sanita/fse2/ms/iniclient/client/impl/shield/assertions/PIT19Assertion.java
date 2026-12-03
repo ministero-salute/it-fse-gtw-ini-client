@@ -22,8 +22,11 @@ public class PIT19Assertion extends AbstractShieldAssertion {
                 document,
                 EnvelopeXPathEnum.PIT19_LOCALITY_VALUES);
 
+        // Deve esserci un solo valore e deve essere valorizzato.
         boolean output = nodes != null
-                && nodes.getLength() == 1;
+                && nodes.getLength() == 1
+                && nodes.item(0).getTextContent() != null
+                && !nodes.item(0).getTextContent().isBlank();
 
         return AssertionResultDto.builder()
                 .output(output)

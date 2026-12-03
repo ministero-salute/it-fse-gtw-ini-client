@@ -18,12 +18,27 @@ public class PIT14Assertion extends AbstractShieldAssertion {
     @Override
     public AssertionResultDto evaluate(SOAPPart document) throws XPathExpressionException {
 
+        // L'attributo subject-id può mancare (ricerche del Gateway con use_subject_as_author=false):
+        // l'assenza dove è obbligatorio è verificata da PIT2.
+        NodeList attributes = xPathUtility.extractNodes(
+                document,
+                EnvelopeXPathEnum.SHIELD_PIT2_SUBJECT_ID_ATTRIBUTE);
+        if (attributes == null || attributes.getLength() == 0) {
+            return AssertionResultDto.builder()
+                    .output(true)
+                    .messageParameters(null)
+                    .build();
+        }
+
         NodeList nodes = xPathUtility.extractNodes(
                 document,
                 EnvelopeXPathEnum.PIT14_SUBJECT_ID_VALUES);
 
+        // Se presente, deve esserci un solo valore e deve essere valorizzato.
         boolean output = nodes != null
-                && nodes.getLength() == 1;
+                && nodes.getLength() == 1
+                && nodes.item(0).getTextContent() != null
+                && !nodes.item(0).getTextContent().isBlank();
 
         return AssertionResultDto.builder()
                 .output(output)

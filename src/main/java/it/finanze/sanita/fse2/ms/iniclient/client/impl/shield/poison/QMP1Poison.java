@@ -3,30 +3,26 @@ package it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison;
 import javax.xml.soap.SOAPPart;
 import javax.xml.xpath.XPathExpressionException;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.XPathUtility;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * Poison per QMP1 (sulla query soap-query-request.xml): rimuove l'AdhocQuery.
+ */
 @Component
 @RequiredArgsConstructor
 public class QMP1Poison extends AbstractShieldPoison {
 
     private final XPathUtility xPathUtility;
+    private final QueryPoisonSupport query;
 
     @Override
-    public SOAPPart mutate(SOAPPart document)
-            throws XPathExpressionException {
-
-        SOAPPart cloned =
-                (SOAPPart) cloneSoapPart(document);
-
-        xPathUtility.remove(
-                cloned,
-                EnvelopeXPathEnum.QMP1_ADHOC_QUERY);
-
+    public SOAPPart mutate(SOAPPart document) throws XPathExpressionException {
+        SOAPPart cloned = cloneSoapPart(document);
+        xPathUtility.remove(cloned, EnvelopeXPathEnum.SHIELD_ADHOC_QUERY);
         return cloned;
     }
 }

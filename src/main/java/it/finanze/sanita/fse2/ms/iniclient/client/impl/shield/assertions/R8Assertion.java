@@ -21,9 +21,13 @@ public class R8Assertion extends AbstractShieldAssertion {
 
         boolean output = "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification".equals(value);
 
+        // Id della Classification nel messaggio di errore ($association_ID$).
+        String classificationId = xPathUtility.extract(
+                document, EnvelopeXPathEnum.SHIELD_SUBMISSION_SET_CLASSIFICATION_ID);
+
         return AssertionResultDto.builder()
                 .output(output)
-                .messageParameters(null)
+                .messageParameters(java.util.Map.of("$association_ID$", classificationId == null ? "" : classificationId))
                 .build();
     }
     
