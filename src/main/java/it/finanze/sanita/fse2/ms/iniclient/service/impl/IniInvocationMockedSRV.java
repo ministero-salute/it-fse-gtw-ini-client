@@ -15,6 +15,9 @@ import static it.finanze.sanita.fse2.ms.iniclient.config.Constants.AppConstants.
 import static it.finanze.sanita.fse2.ms.iniclient.config.Constants.AppConstants.LOG_TYPE_KPI;
 
 import java.io.StringWriter;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
@@ -57,6 +60,7 @@ public class IniInvocationMockedSRV implements IIniInvocationMockedSRV {
 	// Costanti per le mappature OID -> creationTime
 	private static final Map<String, String> OID_CREATION_TIME_MAP = new HashMap<>();
 	private static final String SLOT_NAME_CREATION_TIME = "creationTime";
+	private static final String INI_DATE_PATTERN = "yyyyMMddHHmmss";
 
 	static {
 		OID_CREATION_TIME_MAP.put("AD-2.1", "20200531100000+0100");
@@ -114,7 +118,15 @@ public class IniInvocationMockedSRV implements IIniInvocationMockedSRV {
         out.setDocumentType("DOCUMENT_TYPE_MOCKATO");
         out.setAuthorInstitution("AUTHOR_INSTITUTION_MOCKATO");
         out.setAdministrativeRequest(Arrays.asList("ADM_REQ_MOCKATO"));
-        out.setMetadata(new java.util.HashMap<>());
+        // creationTime is required downstream (e.g. AD strategy resolution in the pregresso flow):
+        // use the AD-specific date when the OID matches a known pattern, otherwise the current time
+        String creationTime = getCreationTimeForOid(oid);
+        if (creationTime == null) {
+            creationTime = DateTimeFormatter.ofPattern(INI_DATE_PATTERN).withZone(ZoneOffset.UTC).format(Instant.now());
+        }
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put(SLOT_NAME_CREATION_TIME, creationTime);
+        out.setMetadata(metadata);
         // Lo slot EDSpublished viene valorizzato con lo stesso valore che
         // il flusso reale avrebbe scritto su INI in publish/replace, cosi' che replace e delete in
         // regime di mock non leggano un valore fisso (prima era null -> sempre "FALSE").
