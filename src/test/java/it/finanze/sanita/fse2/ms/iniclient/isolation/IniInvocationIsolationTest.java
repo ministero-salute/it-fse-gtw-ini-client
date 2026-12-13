@@ -172,6 +172,49 @@ class IniInvocationIsolationTest {
                 () -> service.updateByRequestBody(new SubmitObjectsRequest(), request, false)).getCause());
     }
 
+    /**
+     * A network error towards INI is answered as esito=false with the TRANSPORT_ERROR marker (no exception),
+     * so that the dispatcher hands the update over to the async retry and the indexer treats it as transient.
+     */
+    @ParameterizedTest @CsvSource({"false,unknownHost", "true,unknownHost", "false,readTimeout", "true,connectRefused", "false,clientTransport"})
+    void updateNetworkErrorTowardsIniIsReturnedAsTransportError(boolean v2, String kind) {
+        var request = JsonUtility.jsonToObject(TestConstants.TEST_UPDATE_REQ_NEW, UpdateRequestDTO.class);
+        Throwable cause = switch (kind) {
+            case "unknownHost" -> new java.net.UnknownHostException("ini.invalid");
+            case "readTimeout" -> new java.net.SocketTimeoutException("read timed out");
+            case "connectRefused" -> new java.net.ConnectException("refused");
+            default -> new com.sun.xml.ws.client.ClientTransportException(
+                    com.sun.xml.ws.resources.ClientMessages.localizableHTTP_CLIENT_FAILED("503"));
+        };
+        var failure = cause instanceof RuntimeException rt ? rt : new javax.xml.ws.WebServiceException(cause);
+        when(client.sendUpdateData(any(), any(), any(), any())).thenThrow(failure);
+        when(client.sendUpdateV2Data(any(), any(), any(), any())).thenThrow(failure);
+        var actual = service.updateByRequestBody(new SubmitObjectsRequest(), request, v2);
+        assertFalse(actual.getEsito());
+        assertTrue(actual.getMessage().startsWith(IniInvocationSRV.TRANSPORT_ERROR_PREFIX + ": "), actual.getMessage());
+    }
+
+    /**
+     * SOAP faults and Shield rejections are answers about the request, not network errors: they stay synchronous.
+     */
+    @ParameterizedTest @ValueSource(strings = {"soapFault", "shield"})
+    void updateSoapFaultOrShieldRejectionIsStillAnException(String kind) throws Exception {
+        var request = JsonUtility.jsonToObject(TestConstants.TEST_UPDATE_REQ_NEW, UpdateRequestDTO.class);
+        Throwable cause;
+        if (kind.equals("soapFault")) {
+            var fault = javax.xml.soap.SOAPFactory.newInstance(javax.xml.soap.SOAPConstants.SOAP_1_2_PROTOCOL)
+                    .createFault("rejected", new javax.xml.namespace.QName(javax.xml.soap.SOAPConstants.URI_NS_SOAP_1_2_ENVELOPE, "Sender"));
+            cause = new javax.xml.ws.soap.SOAPFaultException(fault);
+        } else {
+            cause = new it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldException(
+                    it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.XDSFaultEnum.PFA8, "mismatch");
+            // A network-looking cause below the Shield rejection must not turn it into a transport error
+            cause.initCause(new java.net.SocketTimeoutException("noise"));
+        }
+        when(client.sendUpdateData(any(), any(), any(), any())).thenThrow(new javax.xml.ws.WebServiceException(cause));
+        assertThrows(BusinessException.class, () -> service.updateByRequestBody(new SubmitObjectsRequest(), request, false));
+    }
+
     private void metadataResponse(AdhocQueryResponse response) {
         when(client.getReferenceMetadata(eq("oid"), anyString(), any(), any(ActionEnumType.class), eq("workflow"), any()))
                 .thenReturn(response);
