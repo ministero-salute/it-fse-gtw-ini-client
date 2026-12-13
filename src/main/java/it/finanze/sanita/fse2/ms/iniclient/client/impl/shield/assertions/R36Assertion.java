@@ -12,8 +12,12 @@ import lombok.RequiredArgsConstructor;
 /**
  * R36 - Wrong format data of display name for DocumentEntry.eventCodeList.
  * <p>
- * Il display name deve essere valorizzato e coincidere con la descrizione del codice
- * ({@link ShieldDisplayNames#EVENT_CODE}).
+ * L'eventCodeList è facoltativa: la regola si attiva solo se il metadato è presente.
+ * <ul>
+ * <li>Classification eventCodeList assente: la regola passa.</li>
+ * <li>Classification presente: il display name deve essere valorizzato e coincidere con la descrizione del codice
+ * ({@link ShieldDisplayNames#EVENT_CODE}); altrimenti la regola fallisce.</li>
+ * </ul>
  */
 @Component
 @RequiredArgsConstructor
@@ -27,7 +31,14 @@ public class R36Assertion extends AbstractShieldAssertion {
         NodeList classifications = xPathUtility.extractNodes(
                 document,
                 EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION);
-        // L'eventCodeList è facoltativa: se non ci sono atti clinici non c'è nulla da verificare.
+        // L'eventCodeList è facoltativa: se il metadato è assente la regola passa.
+        if (classifications == null || classifications.getLength() == 0) {
+            return AssertionResultDto.builder()
+                    .output(true)
+                    .messageParameters(null)
+                    .build();
+        }
+        // Metadato presente: si verifica il display name di ogni atto clinico.
         return AssertionResultDto.builder()
                 .output(ShieldDisplayNames.isValid(classifications, ShieldDisplayNames.EVENT_CODE))
                 .messageParameters(null)

@@ -36,6 +36,7 @@ import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 
 import io.opentelemetry.api.trace.SpanBuilder;
 import io.opentelemetry.api.trace.Tracer;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldException;
 import it.finanze.sanita.fse2.ms.iniclient.dto.ErrorDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.ErrorResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.LogTraceInfoDTO;
@@ -44,6 +45,7 @@ import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.BadRequestException;
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.InputValidationException;
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.NotFoundException;
 import lombok.extern.slf4j.Slf4j;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldException;
 
 /**
  *	Exceptions Handler.
@@ -152,5 +154,17 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
 		ErrorResponseDTO response = new ErrorResponseDTO(traceInfo, error);
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
     }
+
+	@ExceptionHandler(value = {ShieldException.class})
+	protected ResponseEntity<ErrorResponseDTO> handleShieldException(ShieldException ex){
+
+		LogTraceInfoDTO traceInfo = getLogTraceInfo();
+		ErrorDTO inError = new ErrorDTO(VALIDATION.getType(), VALIDATION.getTitle(), ex.getMessage(), VALIDATION.getInstance());
+		ErrorResponseDTO response = new ErrorResponseDTO(traceInfo, inError);
+
+		return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+
+	}
+
 
 }

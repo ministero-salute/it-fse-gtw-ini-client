@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * R190 - Missing SubmissionSet.status
+ * <p>
+ * L'attributo {@code status} del RegistryPackage deve essere presente e valorizzato. Il valore ammesso è compito di R201.
  */
 @Component
 @RequiredArgsConstructor

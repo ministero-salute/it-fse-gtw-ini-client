@@ -10,22 +10,23 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * R177 - Wrong value of authorRole: it is empty
+ * <p>
+ * Se lo slot {@code authorRole} dell'author del DocumentEntry o del SubmissionSet è presente, deve avere almeno un
+ * valore e nessun valore vuoto (vedi {@link ShieldAuthorChecks#hasValues}). Lo slot assente è compito di R17 / R219,
+ * il valore di R25 / R91 e R179.
  */
 @Component
 @RequiredArgsConstructor
 public class R177Assertion extends AbstractShieldAssertion {
 
     private final XPathUtility xPathUtility;
-    private final ShieldXPathSupport shieldXPath;
 
     @Override
     public AssertionResultDto evaluate(SOAPPart document) throws XPathExpressionException {
-        // Se il valore c'è, non deve essere vuoto.
-        for (String value : shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_DE_AUTHOR_ROLE_VALUES)) {
-            if (!ShieldChecks.present(value)) {
-                return ShieldChecks.result(false, null);
-            }
-        }
-        return ShieldChecks.result(true, null);
+        return ShieldChecks.result(
+                ShieldAuthorChecks.hasValues("R177",
+                        xPathUtility.extractNodes(document, EnvelopeXPathEnum.SHIELD_DE_AUTHOR_CLASSIFICATION), "authorRole")
+                && ShieldAuthorChecks.hasValues("R177",
+                        xPathUtility.extractNodes(document, EnvelopeXPathEnum.SHIELD_SS_AUTHOR_CLASSIFICATION), "authorRole"));
     }
 }

@@ -58,8 +58,13 @@ public final class ShieldChecks {
 
 	/** Identificativo univoco del documento: {@code OID^identificativo}, con l'eventuale prefisso {@code urn:oid:}. */
 	public static final Pattern UNIQUE_ID = Pattern.compile("^(urn:oid:)?[0-9]+(\\.[0-9]+)+\\^.+$");
-	/** sourceId del SubmissionSet: OID della regione. */
-	public static final Pattern SOURCE_ID = Pattern.compile("^2\\.16\\.840\\.1\\.113883\\.2\\.9\\.2\\.[0-9]+$");
+	/**
+	 * Codici di organizzazione (regioni e province autonome, MDS e SASN di {@code SubjectOrganizationEnum} del
+	 * dispatcher) come compaiono negli OID, cioè senza zeri iniziali (es. Emilia-Romagna 080 → 80).
+	 */
+	public static final String ORGANIZATION_CODES = "10|20|30|41|42|50|60|70|80|90|100|110|120|130|140|150|160|170|180|190|200|999|1";
+	/** sourceId del SubmissionSet: {@code 2.16.840.1.113883.2.9.2.[CODICE]}, con il codice tra {@link #ORGANIZATION_CODES}. */
+	public static final Pattern SOURCE_ID = Pattern.compile("^2\\.16\\.840\\.1\\.113883\\.2\\.9\\.2\\.(" + ORGANIZATION_CODES + ")$");
 	/** repositoryUniqueId: {@code 2.16.840.1.113883.2.9.2.<regione>.4.5.<…>}. */
 	public static final Pattern REPOSITORY_UNIQUE_ID = Pattern.compile("^2\\.16\\.840\\.1\\.113883\\.2\\.9\\.2\\.[0-9]+\\.4\\.5\\..+$");
 	/** formatCode: OID (formati CDA) oppure codice letterale (es. PDF, SistemaTS-Prestazione, FHIRDocumentTelevisita). */
@@ -112,6 +117,31 @@ public final class ShieldChecks {
 		} catch (Exception ex) {
 			return null;
 		}
+	}
+
+	/**
+	 * {@code true} se la Classification ha lo slot {@code codingScheme} con almeno un valore e nessun valore vuoto.
+	 * Il valore (l'OID) non viene verificato.
+	 */
+	public static boolean hasCodingScheme(org.w3c.dom.Node classification) {
+		org.w3c.dom.NodeList children = classification.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			org.w3c.dom.Node slot = children.item(i);
+			if (slot instanceof org.w3c.dom.Element element && "Slot".equals(element.getLocalName())
+					&& "codingScheme".equals(element.getAttribute("name"))) {
+				org.w3c.dom.NodeList values = element.getElementsByTagNameNS("*", "Value");
+				if (values.getLength() == 0) {
+					return false;
+				}
+				for (int v = 0; v < values.getLength(); v++) {
+					if (!present(values.item(v).getTextContent())) {
+						return false;
+					}
+				}
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static AssertionResultDto ok() {

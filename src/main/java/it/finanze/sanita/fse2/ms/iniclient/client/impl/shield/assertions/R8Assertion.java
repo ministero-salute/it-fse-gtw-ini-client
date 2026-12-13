@@ -19,7 +19,11 @@ public class R8Assertion extends AbstractShieldAssertion {
         String value = xPathUtility.extract(
                 document, EnvelopeXPathEnum.R8_ASSOCIATION_CLASSIFICATION_OBJECTTYPE);
 
-        boolean output = "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification".equals(value);
+        // L'objectType deve essere valorizzato (un valore vuoto è un errore) e uguale a quello atteso.
+
+        boolean output = ShieldChecks.present(value)
+
+                && "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification".equals(value);
 
         // Id della Classification nel messaggio di errore ($association_ID$).
         String classificationId = xPathUtility.extract(

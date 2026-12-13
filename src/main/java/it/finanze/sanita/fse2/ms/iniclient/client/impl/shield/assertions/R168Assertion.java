@@ -12,7 +12,8 @@ import lombok.RequiredArgsConstructor;
  * R168 - Wrong value of DocumentEntry.serviceStartTime
  * <p>
  * serviceStartTime, se presente, deve essere una data {@code YYYYMMDDhhmmss} valida e non successiva a
- * serviceStopTime (quando anche questo è presente e valido; il formato di serviceStopTime è compito di R169).
+ * serviceStopTime. Il confronto tra le due date si fa solo qui, quando entrambe sono presenti e valide: il formato
+ * di serviceStopTime è compito di R169.
  */
 @Component
 @RequiredArgsConstructor

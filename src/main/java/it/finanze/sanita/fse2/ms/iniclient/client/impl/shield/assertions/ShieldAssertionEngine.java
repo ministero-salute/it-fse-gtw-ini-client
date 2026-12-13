@@ -1,25 +1,22 @@
-/*
- * SPDX-License-Identifier: AGPL-3.0-or-later
- * 
- * Copyright (C) 2023 Ministero della Salute
- * 
- * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
- * 
- * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
- * 
- * You should have received a copy of the GNU Affero General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
 package it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import javax.xml.soap.SOAPPart;
+import javax.xml.xpath.XPathExpressionException;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldException;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldOperationEnum;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.XDSFaultEnum;
 import lombok.extern.slf4j.Slf4j;
 
@@ -30,10 +27,65 @@ public class ShieldAssertionEngine {
 	@Autowired
     private ApplicationContext applicationContext;
 
-    /** Read-only checks shared by previews and the outbound SOAP handler. */
+	@Autowired
+	private XPathUtility xPathUtility;
+
+    /**
+     * Read-only checks shared by previews and the outbound SOAP handler.
+     * <ol>
+     * <li>legge la {@code wsa:Action} del documento;</li>
+     * <li>la mappa sul tipo di richiesta ({@link ShieldOperationEnum});</li>
+     * <li>valuta, nell'ordine di {@link XDSFaultEnum}, solo le regole il cui insieme di operazioni contiene quel tipo.</li>
+     * </ol>
+     * Se l'Action è assente o non riconosciuta si valutano solo le regole che si applicano a ogni tipo di richiesta
+     * (header SAML).
+     */
     public void validate(SOAPPart document) {
-        for (XDSFaultEnum fault : XDSFaultEnum.values()) {
+        for (XDSFaultEnum fault : rulesFor(document)) {
             evaluate(document, fault);
+        }
+    }
+
+    /**
+     * Regole che {@link #validate(SOAPPart)} valuta sul documento.
+     */
+    public List<XDSFaultEnum> rulesFor(SOAPPart document) {
+        Optional<ShieldOperationEnum> operation = operationOf(document);
+        if (operation.isPresent()) {
+            return rulesFor(operation.get());
+        }
+        log.warn("SHIELD: wsa:Action assente o non riconosciuta, vengono valutate solo le regole comuni a ogni richiesta");
+        List<XDSFaultEnum> rules = new ArrayList<>();
+        for (XDSFaultEnum fault : XDSFaultEnum.values()) {
+            if (fault.getOperations().containsAll(Arrays.asList(ShieldOperationEnum.values()))) {
+                rules.add(fault);
+            }
+        }
+        return Collections.unmodifiableList(rules);
+    }
+
+    /**
+     * Regole valutate sul tipo di richiesta indicato, nell'ordine di {@link XDSFaultEnum}.
+     */
+    public List<XDSFaultEnum> rulesFor(ShieldOperationEnum operation) {
+        List<XDSFaultEnum> rules = new ArrayList<>();
+        for (XDSFaultEnum fault : XDSFaultEnum.values()) {
+            if (fault.appliesTo(operation)) {
+                rules.add(fault);
+            }
+        }
+        return Collections.unmodifiableList(rules);
+    }
+
+    /**
+     * Tipo di richiesta ricavato dalla {@code wsa:Action} del documento.
+     */
+    public Optional<ShieldOperationEnum> operationOf(SOAPPart document) {
+        try {
+            return ShieldOperationEnum.fromAction(xPathUtility.extract(document, EnvelopeXPathEnum.SHIELD_WSA_ACTION));
+        } catch (XPathExpressionException e) {
+            log.error("SHIELD MALFUNCTION", e);
+            throw new RuntimeException("Shield malfunction", e);
         }
     }
 
@@ -61,5 +113,4 @@ public class ShieldAssertionEngine {
 		    throw new RuntimeException("Shield malfunction", e);
 		}
     }
-    
 }

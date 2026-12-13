@@ -10,24 +10,22 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * R203 - Wrong format of SubmissionSet.submissionTime
+ * <p>
+ * Ogni valore valorizzato dello slot {@code submissionTime} deve essere una data {@code YYYYMMDDhhmmss} valida. Slot assente e valore vuoto sono compito di R87.
  */
 @Component
 @RequiredArgsConstructor
 public class R203Assertion extends AbstractShieldAssertion {
 
-    private final XPathUtility xPathUtility;
     private final ShieldXPathSupport shieldXPath;
 
     @Override
     public AssertionResultDto evaluate(SOAPPart document) throws XPathExpressionException {
-        // Ogni valore deve (un valore vuoto non è consentito) essere una data YYYYMMDDhhmmss valida.
-        java.util.List<String> values = shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_SUBMISSION_TIME_VALUE);
-        // Il valore è obbligatorio: se manca la regola fallisce.
-        if (values.isEmpty()) {
-            return ShieldChecks.result(false, null);
-        }
-        for (String value : values) {
-            if (ShieldChecks.parseDtm(value) == null) {
+        for (String value : shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_SUBMISSION_TIME_VALUE)) {
+            if (!ShieldChecks.present(value)) {
+                continue; // assente o vuoto: è compito di R87
+            }
+            if (!(ShieldChecks.parseDtm(value) != null)) {
                 return ShieldChecks.result(false, null);
             }
         }

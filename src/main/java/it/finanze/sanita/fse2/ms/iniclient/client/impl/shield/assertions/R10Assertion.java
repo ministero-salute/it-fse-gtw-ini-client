@@ -19,7 +19,9 @@ public class R10Assertion extends AbstractShieldAssertion {
         String value = xPathUtility.extract(
                 document, EnvelopeXPathEnum.R10_EXTRINSICOBJECT_OBJECTTYPE);
 
-        boolean output = "urn:uuid:7edca82f-054d-47f2-a032-9b2a5b5186c1".equals(value);
+        // L'objectType deve essere valorizzato (un valore vuoto è un errore) e uguale a quello del DocumentEntry.
+        boolean output = ShieldChecks.present(value)
+                && "urn:uuid:7edca82f-054d-47f2-a032-9b2a5b5186c1".equals(value);
 
         return AssertionResultDto.builder()
                 .output(output)

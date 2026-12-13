@@ -11,9 +11,11 @@ import lombok.RequiredArgsConstructor;
 /**
  * R25 - Wrong value of DocumentEntry.author.
  * <p>
- * Ogni Classification author del DocumentEntry ({@code urn:uuid:93606bcf-…}) deve avere i tre slot valorizzati e
- * corretti (vedi {@link ShieldAuthorChecks}). Uno slot assente, senza valori o con un valore vuoto è un errore,
- * come l'assenza della Classification author.
+ * Ogni campo valorizzato della Classification author del DocumentEntry ({@code urn:uuid:93606bcf-…}) deve essere
+ * corretto (vedi {@link ShieldAuthorChecks#isValid}): se uno dei tre è errato la regola fallisce.
+ * <p>
+ * Se la Classification o uno slot sono assenti la regola passa: è compito di R17. Un valore vuoto o mancante è compito
+ * di R175 (authorPerson), R177 (authorRole) e R173 / R174 (authorInstitution).
  */
 @Component
 @RequiredArgsConstructor

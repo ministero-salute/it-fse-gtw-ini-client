@@ -10,7 +10,10 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldX
 import lombok.RequiredArgsConstructor;
 
 /**
- * Poison per R82: rimuove l'identificationScheme dell'ExternalIdentifier XDSDocumentEntry.patientId.
+ * Poison per R82: rimuove l'identificationScheme dell'ExternalIdentifier XDSSubmissionSet.uniqueId.
+ * <p>
+ * Si usa un ExternalIdentifier che nessuna regola precedente legge: senza scheme il patientId o l'uniqueId del
+ * DocumentEntry non sarebbero più trovati e scatterebbero prima PFA7 o R76.
  */
 @Component
 @RequiredArgsConstructor
@@ -21,7 +24,7 @@ public class R82Poison extends AbstractShieldPoison {
     @Override
     public SOAPPart mutate(SOAPPart document) throws XPathExpressionException {
         SOAPPart cloned = cloneSoapPart(document);
-        shieldXPath.removeAttribute(cloned, EnvelopeXPathEnum.SHIELD_DE_PATIENT_ID, "identificationScheme");
+        shieldXPath.removeAttribute(cloned, EnvelopeXPathEnum.SHIELD_SS_UNIQUE_ID, "identificationScheme");
         return cloned;
     }
 }

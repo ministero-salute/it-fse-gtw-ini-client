@@ -11,8 +11,11 @@ import lombok.RequiredArgsConstructor;
 /**
  * R91 - Wrong value of SubmissionSet.author.
  * <p>
- * Come R25, sulla Classification author del SubmissionSet ({@code urn:uuid:a7058bb9-…}): i tre slot authorRole,
- * authorInstitution e authorPerson devono essere presenti, valorizzati e corretti (vedi {@link ShieldAuthorChecks}).
+ * Come R25, sulla Classification author del SubmissionSet ({@code urn:uuid:a7058bb9-…}): ogni campo valorizzato deve
+ * essere corretto (vedi {@link ShieldAuthorChecks#isValid}).
+ * <p>
+ * Se la Classification o uno slot sono assenti la regola passa: è compito di R219. Un valore vuoto o mancante è
+ * compito di R175 (authorPerson), R177 (authorRole) e R173 / R174 (authorInstitution).
  */
 @Component
 @RequiredArgsConstructor

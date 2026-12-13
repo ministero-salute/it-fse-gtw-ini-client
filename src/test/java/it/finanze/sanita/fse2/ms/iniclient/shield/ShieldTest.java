@@ -11,7 +11,9 @@
  */
 package it.finanze.sanita.fse2.ms.iniclient.shield;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,6 +45,7 @@ import com.mongodb.client.MongoClient;
 import it.finanze.sanita.fse2.ms.iniclient.AbstractTest;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.IniClient;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldException;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldOperationEnum;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.XDSFaultEnum;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.XDSFaultTypeEnum;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.AssertionResultDto;
@@ -144,6 +147,9 @@ import lombok.extern.slf4j.Slf4j;
 
 	    @Autowired
 	    private org.springframework.context.ApplicationContext applicationContext;
+
+	    @Autowired
+	    private it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.XPathUtility xPathUtility;
 
 	    /** Cartella dove vengono salvati i messaggi avvelenati del test in corso. */
 	    private static final java.nio.file.Path POISON_DUMP_DIR = java.nio.file.Path.of("target", "shield-poison");
@@ -427,6 +433,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("PIT29 Attack")
+    void pit29Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.PIT29);
+        checkShield(poisonedClones, XDSFaultEnum.PIT29);
+    }
+
+    @Test
     @DisplayName("PIT30 Attack")
     void pit30Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -515,6 +529,34 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("PIT52 Attack")
+    void pit52Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.PIT52);
+        checkShield(poisonedClones, XDSFaultEnum.PIT52);
+    }
+
+    @Test
+    @DisplayName("PIT61 Attack")
+    void pit61Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.PIT61);
+        checkShield(poisonedClones, XDSFaultEnum.PIT61);
+    }
+
+    @Test
+    @DisplayName("PIT61 passa con accesso in emergenza e Profilo Sanitario Sintetico")
+    void pit61PassesForEmergencyWithPatientSummary() throws Exception {
+        SOAPPart document = getOriginalDocument();
+        xPathUtility.injectText(document,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SAML_PURPOSE_OF_USE_VALUES, "EMERGENCY");
+        xPathUtility.injectText(document,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SAML_HL7_TYPE_VALUES,
+                "('60591-5^^2.16.840.1.113883.6.1')");
+        assertTrue(applicationContext.getBean(XDSFaultEnum.PIT61.getAssertion()).evaluate(document).getOutput());
+    }
+
+    @Test
     @DisplayName("PME1 Attack")
     void pme1Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -600,6 +642,14 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R5);
         checkShield(poisonedClones, XDSFaultEnum.R5);
+    }
+
+    @Test
+    @DisplayName("R6 Attack")
+    void r6Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R6);
+        checkShield(poisonedClones, XDSFaultEnum.R6);
     }
 
     @Test
@@ -707,6 +757,72 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R21 Attack")
+    void r21Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R21);
+        checkShield(poisonedClones, XDSFaultEnum.R21);
+    }
+
+    /**
+     * L'homeCommunityId (attributo {@code home}) è facoltativo: le regole "Mismatch between homeCommunityId…" lo
+     * controllano solo quando è presente. Passano se manca ovunque, se lo dichiarano solo ExtrinsicObject e
+     * RegistryPackage, e se tutti gli elementi dichiarano lo stesso valore; in quest'ultimo caso passa anche lo shield
+     * completo.
+     */
+    @Test
+    @DisplayName("homeCommunityId rules pass when home is absent or consistent")
+    void homeCommunityIdRulesPassWhenAbsentOrConsistent() throws Exception {
+        List<XDSFaultEnum> rules = List.of(XDSFaultEnum.R21, XDSFaultEnum.R27, XDSFaultEnum.R33, XDSFaultEnum.R37,
+                XDSFaultEnum.R42, XDSFaultEnum.R47, XDSFaultEnum.R52, XDSFaultEnum.R57, XDSFaultEnum.R70, XDSFaultEnum.R77,
+                XDSFaultEnum.R88, XDSFaultEnum.R93, XDSFaultEnum.R100, XDSFaultEnum.R106, XDSFaultEnum.R112);
+        List<it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum> owners = List.of(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EXTRINSIC_OBJECT, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_REGISTRY_PACKAGE);
+        List<it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum> children = List.of(
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_AUTHOR_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_CLASS_CODE_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_CONFIDENTIALITY_CODE_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_FORMAT_CODE_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_FACILITY_CODE_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_PRACTICE_CODE_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_TYPE_CODE_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_PATIENT_ID,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_UNIQUE_ID,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_AUTHOR_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_CONTENT_TYPE_CODE_CLASSIFICATION,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_PATIENT_ID,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_SOURCE_ID,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_UNIQUE_ID);
+        String home = "urn:oid:2.16.840.1.113883.2.9.2.120";
+
+        SOAPPart withoutHome = getOriginalDocument();
+        SOAPPart ownersOnly = getOriginalDocument();
+        setHome(ownersOnly, owners, home);
+        SOAPPart consistent = getOriginalDocument();
+        setHome(consistent, owners, home);
+        setHome(consistent, children, home);
+
+        for (XDSFaultEnum fault : rules) {
+            var assertion = applicationContext.getBean(fault.getAssertion());
+            assertTrue(assertion.evaluate(withoutHome).getOutput(), fault + ": homeCommunityId assente");
+            assertTrue(assertion.evaluate(ownersOnly).getOutput(), fault + ": homeCommunityId solo su ExtrinsicObject e RegistryPackage");
+            assertTrue(assertion.evaluate(consistent).getOutput(), fault + ": homeCommunityId uguale ovunque");
+        }
+        assertDoesNotThrow(() -> shieldAssertionEngine.validate(consistent), "homeCommunityId uguale ovunque");
+    }
+
+    /** Imposta l'attributo {@code home} su tutti gli elementi selezionati dalle XPath. */
+    private void setHome(SOAPPart document, List<it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum> xpaths, String home) throws Exception {
+        for (it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum xpath : xpaths) {
+            org.w3c.dom.NodeList nodes = xPathUtility.extractNodes(document, xpath);
+            assertTrue(nodes.getLength() > 0, xpath + " non trovato");
+            for (int i = 0; i < nodes.getLength(); i++) {
+                ((org.w3c.dom.Element) nodes.item(i)).setAttribute("home", home);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("R22 Attack")
     void r22Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -730,12 +846,46 @@ import lombok.extern.slf4j.Slf4j;
         checkShield(poisonedClones, XDSFaultEnum.R25);
     }
 
+    /**
+     * R25 e R91 verificano solo il valore dei campi dell'autore: se la Classification o uno slot mancano, o se un valore
+     * è vuoto, la regola passa. La presenza è compito di R17 / R219, il valore vuoto di R174, R175 e R177.
+     */
+    @Test
+    @DisplayName("R25 e R91 passano se manca uno slot dell'autore o un valore è vuoto")
+    void r25AndR91PassWhenAuthorSlotMissingOrEmpty() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> documents = new java.util.ArrayList<>();
+        for (XDSFaultEnum fault : List.of(XDSFaultEnum.R17, XDSFaultEnum.R219, XDSFaultEnum.R175, XDSFaultEnum.R177)) {
+            documents.addAll(sme.mutate(original, fault));
+        }
+        List<Class<? extends it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.AbstractShieldPoison>> institutionEmpty = List.of(
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R174EmptyPoison.class,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R174MissingPoison.class,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R174SubmissionSetNoValuePoison.class,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R173SubmissionSetEmptyPoison.class);
+        for (Class<? extends it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.AbstractShieldPoison> poison : institutionEmpty) {
+            documents.add(applicationContext.getBean(poison).mutate(original));
+        }
+        for (SOAPPart document : documents) {
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R25.getAssertion()).evaluate(document).getOutput(), "R25");
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R91.getAssertion()).evaluate(document).getOutput(), "R91");
+        }
+    }
+
     @Test
     @DisplayName("R26 Attack")
     void r26Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R26);
         checkShield(poisonedClones, XDSFaultEnum.R26);
+    }
+
+    @Test
+    @DisplayName("R27 Attack")
+    void r27Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R27);
+        checkShield(poisonedClones, XDSFaultEnum.R27);
     }
 
     @Test
@@ -779,6 +929,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R33 Attack")
+    void r33Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R33);
+        checkShield(poisonedClones, XDSFaultEnum.R33);
+    }
+
+    @Test
     @DisplayName("R34 Attack")
     void r34Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -800,6 +958,69 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R36);
         checkShield(poisonedClones, XDSFaultEnum.R36);
+    }
+
+    /**
+     * L'eventCodeList è facoltativa: se il metadato è assente le regole che la riguardano devono passare.
+     */
+    @Test
+    @DisplayName("eventCodeList rules pass when eventCodeList is absent")
+    void eventCodeListRulesPassWhenAbsent() throws Exception {
+        SOAPPart withoutEventCodeList = getOriginalDocument();
+        xPathUtility.remove(withoutEventCodeList,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION);
+        assertEquals(0, xPathUtility.extractNodes(withoutEventCodeList,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION).getLength());
+        for (XDSFaultEnum fault : List.of(XDSFaultEnum.R36, XDSFaultEnum.R37, XDSFaultEnum.R38, XDSFaultEnum.R39,
+                XDSFaultEnum.R40, XDSFaultEnum.R189, XDSFaultEnum.R210)) {
+            assertTrue(applicationContext.getBean(fault.getAssertion()).evaluate(withoutEventCodeList).getOutput(),
+                    fault + ": con l'eventCodeList assente la regola deve passare");
+        }
+    }
+
+    /**
+     * Con l'eventCodeList presente, ogni regola controlla solo il proprio aspetto: R40 il valore del codice, R210 il
+     * codice vuoto. Più atti clinici corretti superano tutte le regole sull'eventCodeList e lo shield completo.
+     */
+    @Test
+    @DisplayName("eventCodeList rules check only their own aspect when eventCodeList is present")
+    void eventCodeListRulesCheckOnlyTheirOwnAspect() throws Exception {
+        for (SOAPPart emptyCode : sme.mutate(getOriginalDocument(), XDSFaultEnum.R210)) {
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R40.getAssertion()).evaluate(emptyCode).getOutput(),
+                    "R40: il codice vuoto è compito di R210");
+        }
+        SOAPPart twoEvents = getOriginalDocument();
+        org.w3c.dom.Element first = (org.w3c.dom.Element) xPathUtility.extractNodes(twoEvents,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION).item(0);
+        org.w3c.dom.Element second = (org.w3c.dom.Element) first.cloneNode(true);
+        second.setAttribute("id", "IdEventCodeList_1");
+        first.getParentNode().insertBefore(second, first.getNextSibling());
+        assertEquals(2, xPathUtility.extractNodes(twoEvents, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION).getLength());
+        for (XDSFaultEnum fault : List.of(XDSFaultEnum.R36, XDSFaultEnum.R37, XDSFaultEnum.R38, XDSFaultEnum.R39,
+                XDSFaultEnum.R40, XDSFaultEnum.R189, XDSFaultEnum.R210)) {
+            assertTrue(applicationContext.getBean(fault.getAssertion()).evaluate(twoEvents).getOutput(),
+                    fault + ": con due atti clinici corretti la regola deve passare");
+        }
+        assertDoesNotThrow(() -> shieldAssertionEngine.validate(twoEvents), "due atti clinici corretti");
+    }
+
+    @Test
+    @DisplayName("R230 passa se lo slot SubjectApplication è assente (opzionale nel transitorio)")
+    void r230PassesWhenSubjectApplicationAbsent() throws Exception {
+        SOAPPart withoutSlot = getOriginalDocument();
+        xPathUtility.remove(withoutSlot,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_SLOT_SUBJECT_APPLICATION);
+        assertEquals(0, xPathUtility.extractNodes(withoutSlot,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_SLOT_SUBJECT_APPLICATION).getLength());
+        assertTrue(applicationContext.getBean(XDSFaultEnum.R230.getAssertion()).evaluate(withoutSlot).getOutput());
+    }
+
+    @Test
+    @DisplayName("R37 Attack")
+    void r37Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R37);
+        checkShield(poisonedClones, XDSFaultEnum.R37);
     }
 
     @Test
@@ -835,6 +1056,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R42 Attack")
+    void r42Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R42);
+        checkShield(poisonedClones, XDSFaultEnum.R42);
+    }
+
+    @Test
     @DisplayName("R43 Attack")
     void r43Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -858,12 +1087,46 @@ import lombok.extern.slf4j.Slf4j;
         checkShield(poisonedClones, XDSFaultEnum.R45);
     }
 
+    /**
+     * R45 verifica solo che il formatCode valorizzato sia tra i codici ammessi: con il codice vuoto o assente la regola
+     * passa, perché è compito di R65 e R192. Ogni codice ammesso deve passare.
+     */
+    @Test
+    @DisplayName("R45 passa se il formatCode è vuoto o assente e accetta tutti i codici ammessi")
+    void r45PassesWhenFormatCodeEmptyOrAllowed() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> documents = new java.util.ArrayList<>(sme.mutate(original, XDSFaultEnum.R65));
+        documents.addAll(sme.mutate(original, XDSFaultEnum.R192));
+        for (SOAPPart document : documents) {
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R45.getAssertion()).evaluate(document).getOutput(),
+                    "R45: con il formatCode vuoto o assente la regola deve passare");
+        }
+        it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport shieldXPath =
+                applicationContext.getBean(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport.class);
+        for (String code : it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldValueSets.FORMAT_CODE_CODES) {
+            SOAPPart document = getOriginalDocument();
+            shieldXPath.setAttribute(document,
+                    it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_FORMAT_CODE_CLASSIFICATION,
+                    "nodeRepresentation", code);
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R45.getAssertion()).evaluate(document).getOutput(),
+                    "R45: il codice ammesso " + code + " deve passare");
+        }
+    }
+
     @Test
     @DisplayName("R46 Attack")
     void r46Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R46);
         checkShield(poisonedClones, XDSFaultEnum.R46);
+    }
+
+    @Test
+    @DisplayName("R47 Attack")
+    void r47Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R47);
+        checkShield(poisonedClones, XDSFaultEnum.R47);
     }
 
     @Test
@@ -899,6 +1162,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R52 Attack")
+    void r52Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R52);
+        checkShield(poisonedClones, XDSFaultEnum.R52);
+    }
+
+    @Test
     @DisplayName("R53 Attack")
     void r53Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -931,6 +1202,30 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R56 accetta il display name del typeCode in inglese e in italiano")
+    void r56AcceptsEnglishAndItalianDisplayName() throws Exception {
+        // soap-request.xml ha typeCode 82593-5: inglese LOINC, italiano del gateway, maiuscole diverse.
+        for (String displayName : List.of("Immunization summary report", "Certificato vaccinale", "CERTIFICATO VACCINALE")) {
+            SOAPPart document = getOriginalDocument();
+            xPathUtility.injectText(document, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.R56_TYPECODE_DISPLAY_NAME, displayName);
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R56.getAssertion()).evaluate(document).getOutput(),
+                    "R56 deve accettare il display name '" + displayName + "'");
+        }
+        // Un display name che appartiene a un altro codice resta un errore.
+        SOAPPart document = getOriginalDocument();
+        xPathUtility.injectText(document, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.R56_TYPECODE_DISPLAY_NAME, "Nota di consulto");
+        assertFalse(applicationContext.getBean(XDSFaultEnum.R56.getAssertion()).evaluate(document).getOutput());
+    }
+
+    @Test
+    @DisplayName("R57 Attack")
+    void r57Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R57);
+        checkShield(poisonedClones, XDSFaultEnum.R57);
+    }
+
+    @Test
     @DisplayName("R58 Attack")
     void r58Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -952,6 +1247,55 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R60);
         checkShield(poisonedClones, XDSFaultEnum.R60);
+    }
+
+    @Test
+    @DisplayName("R61 Attack")
+    void r61Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R61);
+        checkShield(poisonedClones, XDSFaultEnum.R61);
+    }
+
+    @Test
+    @DisplayName("R62 Attack")
+    void r62Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R62);
+        checkShield(poisonedClones, XDSFaultEnum.R62);
+    }
+
+    /**
+     * R61 verifica il classificationScheme solo sulle Classification esterne: quelle interne, che si identificano con
+     * il classificationNode (SubmissionSet, limitedMetadata), non hanno lo scheme e devono passare. R62 controlla il
+     * limitedMetadata solo se è presente, e lo accetta se il classifiedObject è l'id del ExtrinsicObject.
+     */
+    @Test
+    @DisplayName("R61 ignores internal classifications and R62 accepts a correct limitedMetadata")
+    void r61IgnoresInternalClassificationsAndR62AcceptsCorrectLimitedMetadata() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        assertEquals(0, xPathUtility.extractNodes(original, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_LIMITED_METADATA_CLASSIFICATION).getLength());
+        assertTrue(applicationContext.getBean(XDSFaultEnum.R62.getAssertion()).evaluate(original).getOutput(),
+                "R62: con il limitedMetadata assente la regola deve passare");
+
+        SOAPPart withLimitedMetadata = getOriginalDocument();
+        org.w3c.dom.Element extrinsicObject = (org.w3c.dom.Element) xPathUtility.extractNodes(withLimitedMetadata,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EXTRINSIC_OBJECT).item(0);
+        org.w3c.dom.Element limitedMetadata = withLimitedMetadata.createElementNS(extrinsicObject.getNamespaceURI(), "Classification");
+        limitedMetadata.setAttribute("id", "IdLimitedMetadata");
+        limitedMetadata.setAttribute("classificationNode", "urn:uuid:ab9b591b-83ab-4d03-8f5d-f93b1fb92e85");
+        limitedMetadata.setAttribute("classifiedObject", extrinsicObject.getAttribute("id"));
+        limitedMetadata.setAttribute("objectType", "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification");
+        extrinsicObject.insertBefore(limitedMetadata,
+                xPathUtility.extractNodes(withLimitedMetadata, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_TYPE_CODE_CLASSIFICATION).item(0));
+        assertEquals(1, xPathUtility.extractNodes(withLimitedMetadata, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_LIMITED_METADATA_CLASSIFICATION).getLength());
+        for (XDSFaultEnum fault : List.of(XDSFaultEnum.R61, XDSFaultEnum.R62)) {
+            assertTrue(applicationContext.getBean(fault.getAssertion()).evaluate(withLimitedMetadata).getOutput(),
+                    fault + ": con il limitedMetadata corretto la regola deve passare");
+        }
+        assertEquals(1, xPathUtility.extractNodes(original, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SUBMISSION_SET_CLASSIFICATION).getLength());
+        assertTrue(applicationContext.getBean(XDSFaultEnum.R61.getAssertion()).evaluate(original).getOutput(),
+                "R61: la Classification del SubmissionSet non ha lo scheme e deve passare");
     }
 
     @Test
@@ -1011,6 +1355,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R70 Attack")
+    void r70Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R70);
+        checkShield(poisonedClones, XDSFaultEnum.R70);
+    }
+
+    @Test
     @DisplayName("R71 Attack")
     void r71Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -1059,6 +1411,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R77 Attack")
+    void r77Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R77);
+        checkShield(poisonedClones, XDSFaultEnum.R77);
+    }
+
+    @Test
     @DisplayName("R78 Attack")
     void r78Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -1080,6 +1440,34 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R80);
         checkShield(poisonedClones, XDSFaultEnum.R80);
+    }
+
+    /**
+     * R80 accetta le forme di CONF-18 dell'affinity domain, con o senza il prefisso {@code urn:oid:}: FSE regionale,
+     * MDS e SASN ({@code 2.16.840.1.113883.2.9.2.[CODICE].4.4^X}, codice senza zeri iniziali) e Sistema TS
+     * ({@code 2.16.840.1.113883.2.9.4.3.8^Y}). Il valore vuoto è compito di R200.
+     */
+    @Test
+    @DisplayName("R80 accepts every uniqueId form of the affinity domain")
+    void r80AcceptsAffinityDomainForms() throws Exception {
+        it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport shieldXPath =
+                applicationContext.getBean(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport.class);
+        var assertion = applicationContext.getBean(XDSFaultEnum.R80.getAssertion());
+        for (String value : List.of(
+                "2.16.840.1.113883.2.9.2.80.4.4^514782",
+                "urn:oid:2.16.840.1.113883.2.9.2.120.4.4^DOC-20261023-000001",
+                "2.16.840.1.113883.2.9.2.10.4.4^1",
+                "2.16.840.1.113883.2.9.2.41.4.4^1",
+                "2.16.840.1.113883.2.9.2.200.4.4^200408.PROVAX00X00X000Y.20261208052619534.CBhBTg",
+                "2.16.840.1.113883.2.9.2.999.4.4^1",
+                "2.16.840.1.113883.2.9.2.1.4.4^1",
+                "2.16.840.1.113883.2.9.4.3.8^1200A4000000001",
+                "urn:oid:2.16.840.1.113883.2.9.4.3.8^1200A4000000001",
+                "")) {
+            SOAPPart document = getOriginalDocument();
+            shieldXPath.setAttribute(document, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_UNIQUE_ID, "value", value);
+            assertTrue(assertion.evaluate(document).getOutput(), "R80: '" + value + "' deve passare");
+        }
     }
 
     @Test
@@ -1139,6 +1527,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R88 Attack")
+    void r88Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R88);
+        checkShield(poisonedClones, XDSFaultEnum.R88);
+    }
+
+    @Test
     @DisplayName("R89 Attack")
     void r89Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -1171,6 +1567,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R93 Attack")
+    void r93Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R93);
+        checkShield(poisonedClones, XDSFaultEnum.R93);
+    }
+
+    @Test
     @DisplayName("R94 Attack")
     void r94Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -1195,6 +1599,42 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R97 Attack")
+    void r97Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R97);
+        checkShield(poisonedClones, XDSFaultEnum.R97);
+    }
+
+    /**
+     * R97 controlla il limitedMetadata del SubmissionSet solo se è presente: passa se manca e se il classifiedObject è
+     * l'id del RegistryPackage. Un limitedMetadata corretto supera anche lo shield completo (es. R61, che salta le
+     * Classification interne).
+     */
+    @Test
+    @DisplayName("R97 passes when SubmissionSet.limitedMetadata is absent or correct")
+    void r97PassesWhenLimitedMetadataAbsentOrCorrect() throws Exception {
+        var assertion = applicationContext.getBean(XDSFaultEnum.R97.getAssertion());
+        SOAPPart original = getOriginalDocument();
+        assertEquals(0, xPathUtility.extractNodes(original, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_LIMITED_METADATA_CLASSIFICATION).getLength());
+        assertTrue(assertion.evaluate(original).getOutput(), "R97: con il limitedMetadata assente la regola deve passare");
+
+        SOAPPart withLimitedMetadata = getOriginalDocument();
+        org.w3c.dom.Element registryPackage = (org.w3c.dom.Element) xPathUtility.extractNodes(withLimitedMetadata,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_REGISTRY_PACKAGE).item(0);
+        org.w3c.dom.Element limitedMetadata = withLimitedMetadata.createElementNS(registryPackage.getNamespaceURI(), "Classification");
+        limitedMetadata.setAttribute("id", "IdSubmissionSetLimitedMetadata");
+        limitedMetadata.setAttribute("classificationNode", "urn:uuid:5003a9db-8d8d-49e6-bf0c-990e34ac7707");
+        limitedMetadata.setAttribute("classifiedObject", registryPackage.getAttribute("id"));
+        limitedMetadata.setAttribute("objectType", "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification");
+        registryPackage.insertBefore(limitedMetadata,
+                xPathUtility.extractNodes(withLimitedMetadata, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_AUTHOR_CLASSIFICATION).item(0));
+        assertEquals(1, xPathUtility.extractNodes(withLimitedMetadata, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_LIMITED_METADATA_CLASSIFICATION).getLength());
+        assertTrue(assertion.evaluate(withLimitedMetadata).getOutput(), "R97: con il limitedMetadata corretto la regola deve passare");
+        assertDoesNotThrow(() -> shieldAssertionEngine.validate(withLimitedMetadata), "limitedMetadata del SubmissionSet corretto");
+    }
+
+    @Test
     @DisplayName("R98 Attack")
     void r98Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -1208,6 +1648,14 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R99);
         checkShield(poisonedClones, XDSFaultEnum.R99);
+    }
+
+    @Test
+    @DisplayName("R100 Attack")
+    void r100Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R100);
+        checkShield(poisonedClones, XDSFaultEnum.R100);
     }
 
     @Test
@@ -1251,6 +1699,14 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R106 Attack")
+    void r106Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R106);
+        checkShield(poisonedClones, XDSFaultEnum.R106);
+    }
+
+    @Test
     @DisplayName("R107 Attack")
     void r107Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -1274,6 +1730,29 @@ import lombok.extern.slf4j.Slf4j;
         checkShield(poisonedClones, XDSFaultEnum.R109);
     }
 
+    /**
+     * R109 accetta il sourceId di ogni regione o provincia autonoma, di MDS e di SASN, con il codice senza zeri iniziali
+     * (es. Emilia-Romagna 080 → {@code 2.16.840.1.113883.2.9.2.80}). Il valore vuoto è compito di R206.
+     */
+    @Test
+    @DisplayName("R109 accepts the sourceId of every region, MDS and SASN")
+    void r109AcceptsEveryOrganization() throws Exception {
+        it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport shieldXPath =
+                applicationContext.getBean(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport.class);
+        var assertion = applicationContext.getBean(XDSFaultEnum.R109.getAssertion());
+        List<String> values = new java.util.ArrayList<>();
+        for (String code : List.of("10", "20", "30", "41", "42", "50", "60", "70", "80", "90", "100", "110", "120", "130",
+                "140", "150", "160", "170", "180", "190", "200", "999", "1")) {
+            values.add("2.16.840.1.113883.2.9.2." + code);
+        }
+        values.add("");
+        for (String value : values) {
+            SOAPPart document = getOriginalDocument();
+            shieldXPath.setAttribute(document, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_SOURCE_ID, "value", value);
+            assertTrue(assertion.evaluate(document).getOutput(), "R109: '" + value + "' deve passare");
+        }
+    }
+
     @Test
     @DisplayName("R110 Attack")
     void r110Attack() throws Exception {
@@ -1288,6 +1767,14 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R111);
         checkShield(poisonedClones, XDSFaultEnum.R111);
+    }
+
+    @Test
+    @DisplayName("R112 Attack")
+    void r112Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R112);
+        checkShield(poisonedClones, XDSFaultEnum.R112);
     }
 
     @Test
@@ -1347,11 +1834,48 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R146 Attack")
+    void r146Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R146);
+        checkShield(poisonedClones, XDSFaultEnum.R146);
+    }
+
+    /**
+     * R153 controlla solo la presenza dell'Association HasMember, R146 solo il suo sourceObject: con l'Association assente
+     * R146 passa, con il sourceObject sbagliato R153 passa. Il parametro $SUBMISSIONSET_ID$ riporta l'id del
+     * RegistryPackage.
+     */
+    @Test
+    @DisplayName("R146 and R153 split presence and sourceObject of the HasMember association")
+    void r146AndR153SplitPresenceAndSource() throws Exception {
+        for (SOAPPart missing : sme.mutate(getOriginalDocument(), XDSFaultEnum.R153)) {
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R146.getAssertion()).evaluate(missing).getOutput(),
+                    "R146: con l'Association assente la regola deve passare");
+        }
+        for (SOAPPart wrongSource : sme.mutate(getOriginalDocument(), XDSFaultEnum.R146)) {
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R153.getAssertion()).evaluate(wrongSource).getOutput(),
+                    "R153: con l'Association presente la regola deve passare");
+            AssertionResultDto result = applicationContext.getBean(XDSFaultEnum.R146.getAssertion()).evaluate(wrongSource);
+            assertFalse(result.getOutput());
+            assertEquals("SubmissionSet1", result.getMessageParameters().get("$SUBMISSIONSET_ID$"));
+        }
+    }
+
+    @Test
     @DisplayName("R148 Attack")
     void r148Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R148);
         checkShield(poisonedClones, XDSFaultEnum.R148);
+    }
+
+    @Test
+    @DisplayName("R149 Attack")
+    void r149Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R149);
+        checkShield(poisonedClones, XDSFaultEnum.R149);
     }
 
     @Test
@@ -1379,6 +1903,47 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R156 Attack")
+    void r156Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R156);
+        checkShield(poisonedClones, XDSFaultEnum.R156);
+    }
+
+    /**
+     * Il titolo è facoltativo: R156 passa se il Name dell'ExtrinsicObject è assente (come quando il CDA non ha il
+     * titolo). Non guarda il Name delle Classification né quello del RegistryPackage.
+     */
+    @Test
+    @DisplayName("R156 passes when the title is absent")
+    void r156PassesWhenTitleAbsent() throws Exception {
+        var assertion = applicationContext.getBean(XDSFaultEnum.R156.getAssertion());
+        assertTrue(assertion.evaluate(getOriginalDocument()).getOutput(), "R156: titolo valorizzato");
+        SOAPPart withoutTitle = getOriginalDocument();
+        org.w3c.dom.Element extrinsicObject = (org.w3c.dom.Element) xPathUtility.extractNodes(withoutTitle,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EXTRINSIC_OBJECT).item(0);
+        for (org.w3c.dom.Node node = extrinsicObject.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof org.w3c.dom.Element element && "Name".equals(element.getLocalName())) {
+                extrinsicObject.removeChild(element);
+                break;
+            }
+        }
+        assertTrue(assertion.evaluate(withoutTitle).getOutput(), "R156: con il titolo assente la regola deve passare");
+        assertDoesNotThrow(() -> shieldAssertionEngine.validate(withoutTitle), "titolo assente");
+
+        // Il titolo è solo quello del DocumentEntry: un Name del RegistryPackage non riguarda R156.
+        SOAPPart submissionSetName = getOriginalDocument();
+        org.w3c.dom.Element registryPackage = (org.w3c.dom.Element) xPathUtility.extractNodes(submissionSetName,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_REGISTRY_PACKAGE).item(0);
+        org.w3c.dom.Element name = submissionSetName.createElementNS(registryPackage.getNamespaceURI(), "Name");
+        org.w3c.dom.Element localizedString = submissionSetName.createElementNS(registryPackage.getNamespaceURI(), "LocalizedString");
+        localizedString.setAttribute("value", "");
+        name.appendChild(localizedString);
+        registryPackage.insertBefore(name, registryPackage.getFirstChild());
+        assertTrue(assertion.evaluate(submissionSetName).getOutput(), "R156: il Name del RegistryPackage non è il titolo");
+    }
+
+    @Test
     @DisplayName("R158 Attack")
     void r158Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -1387,11 +1952,63 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R159 Attack")
+    void r159Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R159);
+        checkShield(poisonedClones, XDSFaultEnum.R159);
+    }
+
+    /**
+     * R159 accetta gli identificativi simbolici di CONF-10 (es. Document00, Document01, Document1) e lascia l'entryUUID
+     * vuoto a R11.
+     */
+    @Test
+    @DisplayName("R159 accepts symbolic entryUUIDs")
+    void r159AcceptsSymbolicEntryUuids() throws Exception {
+        it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport shieldXPath =
+                applicationContext.getBean(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport.class);
+        var assertion = applicationContext.getBean(XDSFaultEnum.R159.getAssertion());
+        for (String value : List.of("Document00", "Document01", "Document1", "DocEntry_1", "")) {
+            SOAPPart document = getOriginalDocument();
+            shieldXPath.setAttribute(document, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EXTRINSIC_OBJECT, "id", value);
+            assertTrue(assertion.evaluate(document).getOutput(), "R159: '" + value + "' deve passare");
+        }
+    }
+
+    @Test
     @DisplayName("R160 Attack")
     void r160Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R160);
         checkShield(poisonedClones, XDSFaultEnum.R160);
+    }
+
+    @Test
+    @DisplayName("R161 Attack")
+    void r161Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R161);
+        checkShield(poisonedClones, XDSFaultEnum.R161);
+    }
+
+    /**
+     * R161 controlla solo che lo slot urn:ita:2022:description sia presente e valorizzato, non il contenuto; il caso è
+     * suo e non di R14, che esclude lo slot.
+     */
+    @Test
+    @DisplayName("R161 does not check the description content and R14 leaves the slot to R161")
+    void r161DoesNotCheckContent() throws Exception {
+        SOAPPart anyValue = getOriginalDocument();
+        xPathUtility.injectText(anyValue,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_SLOT_DESCRIPTION_VALUES,
+                "descrizione libera senza formato");
+        assertTrue(applicationContext.getBean(XDSFaultEnum.R161.getAssertion()).evaluate(anyValue).getOutput(),
+                "R161: il contenuto del valore non viene verificato");
+        for (SOAPPart empty : sme.mutate(getOriginalDocument(), XDSFaultEnum.R161)) {
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R14.getAssertion()).evaluate(empty).getOutput(),
+                    "R14: lo slot urn:ita:2022:description è compito di R161");
+        }
     }
 
     @Test
@@ -1496,6 +2113,62 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R177);
         checkShield(poisonedClones, XDSFaultEnum.R177);
+    }
+
+    @Test
+    @DisplayName("R179 Attack")
+    void r179Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R179);
+        checkShield(poisonedClones, XDSFaultEnum.R179);
+    }
+
+    @Test
+    @DisplayName("R180 Attack")
+    void r180Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R180);
+        checkShield(poisonedClones, XDSFaultEnum.R180);
+    }
+
+    @Test
+    @DisplayName("R182 Attack")
+    void r182Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R182);
+        checkShield(poisonedClones, XDSFaultEnum.R182);
+    }
+
+    /**
+     * authorSpecialty e authorTelecommunication sono facoltativi: R180 e R182 passano se lo slot è assente e, se è
+     * presente, non ne verificano il formato.
+     */
+    @Test
+    @DisplayName("R180 and R182 pass when the slot is absent and do not check the format")
+    void r180AndR182PassWhenAbsentAndIgnoreFormat() throws Exception {
+        for (XDSFaultEnum fault : List.of(XDSFaultEnum.R180, XDSFaultEnum.R182)) {
+            assertTrue(applicationContext.getBean(fault.getAssertion()).evaluate(getOriginalDocument()).getOutput(),
+                    fault + ": con lo slot assente la regola deve passare");
+        }
+        for (String slotName : List.of("authorSpecialty", "authorTelecommunication")) {
+            SOAPPart document = getOriginalDocument();
+            org.w3c.dom.Element author = (org.w3c.dom.Element) xPathUtility.extractNodes(document,
+                    it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_AUTHOR_CLASSIFICATION).item(0);
+            String ns = author.getNamespaceURI();
+            org.w3c.dom.Element slot = document.createElementNS(ns, "Slot");
+            slot.setAttribute("name", slotName);
+            org.w3c.dom.Element valueList = document.createElementNS(ns, "ValueList");
+            org.w3c.dom.Element value = document.createElementNS(ns, "Value");
+            value.setTextContent("valore libero senza formato");
+            valueList.appendChild(value);
+            slot.appendChild(valueList);
+            author.appendChild(slot);
+            for (XDSFaultEnum fault : List.of(XDSFaultEnum.R180, XDSFaultEnum.R182)) {
+                assertTrue(applicationContext.getBean(fault.getAssertion()).evaluate(document).getOutput(),
+                        fault + ": " + slotName + " valorizzato deve passare");
+            }
+            assertDoesNotThrow(() -> shieldAssertionEngine.validate(document), slotName + " valorizzato");
+        }
     }
 
     @Test
@@ -1616,6 +2289,26 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R200);
         checkShield(poisonedClones, XDSFaultEnum.R200);
+    }
+
+    /**
+     * Presenza, valore vuoto e formato degli uniqueId sono regole diverse: R200 controlla solo il valore vuoto (di
+     * DocumentEntry e SubmissionSet) e passa se l'ExternalIdentifier manca (R84, R119); R80 e R115 controllano solo il
+     * formato e lasciano il valore vuoto a R200.
+     */
+    @Test
+    @DisplayName("uniqueId rules split presence, empty value and format")
+    void uniqueIdRulesSplitPresenceEmptyAndFormat() throws Exception {
+        for (SOAPPart emptyValue : sme.mutate(getOriginalDocument(), XDSFaultEnum.R200)) {
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R80.getAssertion()).evaluate(emptyValue).getOutput(), "R80");
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R115.getAssertion()).evaluate(emptyValue).getOutput(), "R115");
+        }
+        for (it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum missing : List.of(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_UNIQUE_ID, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_SS_UNIQUE_ID)) {
+            SOAPPart document = getOriginalDocument();
+            xPathUtility.remove(document, missing);
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R200.getAssertion()).evaluate(document).getOutput(),
+                    "R200: con l'ExternalIdentifier assente (" + missing + ") la regola deve passare");
+        }
     }
 
     @Test
@@ -1754,6 +2447,61 @@ import lombok.extern.slf4j.Slf4j;
         checkShield(poisonedClones, XDSFaultEnum.R231);
     }
 
+    @Test
+    @DisplayName("R232 Attack")
+    void r232Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R232);
+        checkShield(poisonedClones, XDSFaultEnum.R232);
+    }
+
+    @Test
+    @DisplayName("R233 Attack")
+    void r233Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R233);
+        checkShield(poisonedClones, XDSFaultEnum.R233);
+    }
+
+    /**
+     * R233 controlla solo il formato id^vendor^version, non il contenuto delle componenti; lo slot assente e il valore
+     * vuoto sono di R230, che a sua volta non controlla il formato.
+     */
+    @Test
+    @DisplayName("R230 and R233 split presence and format of SubjectApplication")
+    void r230AndR233SplitPresenceAndFormat() throws Exception {
+        var r233 = applicationContext.getBean(XDSFaultEnum.R233.getAssertion());
+        for (String value : List.of("GTW^GATEWAY^R2", "GipoNext^DOCPLANNER^5.114", "a b^c-d^1.0.0", "")) {
+            SOAPPart document = getOriginalDocument();
+            xPathUtility.injectText(document, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_SLOT_SUBJECT_APPLICATION_VALUES, value);
+            assertTrue(r233.evaluate(document).getOutput(), "R233: '" + value + "' deve passare");
+        }
+        SOAPPart withoutSlot = getOriginalDocument();
+        xPathUtility.remove(withoutSlot, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_SLOT_SUBJECT_APPLICATION);
+        assertTrue(r233.evaluate(withoutSlot).getOutput(), "R233: con lo slot assente la regola deve passare");
+        for (SOAPPart wrongFormat : sme.mutate(getOriginalDocument(), XDSFaultEnum.R233)) {
+            assertTrue(applicationContext.getBean(XDSFaultEnum.R230.getAssertion()).evaluate(wrongFormat).getOutput(),
+                    "R230: il formato è compito di R233");
+        }
+    }
+
+    /**
+     * R232 accetta i due valori della Tabella 2.22-1 dell'affinity domain e lascia lo slot assente o vuoto a R229.
+     */
+    @Test
+    @DisplayName("R232 accepts both documentSigned values of the affinity domain")
+    void r232AcceptsBothValues() throws Exception {
+        var assertion = applicationContext.getBean(XDSFaultEnum.R232.getAssertion());
+        for (String value : List.of("true^Documento firmato", "false^Documento non firmato", "")) {
+            SOAPPart document = getOriginalDocument();
+            xPathUtility.injectText(document, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_SLOT_DOCUMENT_SIGNED_VALUES, value);
+            assertTrue(assertion.evaluate(document).getOutput(), "R232: '" + value + "' deve passare");
+        }
+        SOAPPart withoutSlot = getOriginalDocument();
+        xPathUtility.remove(withoutSlot, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_SLOT_DOCUMENT_SIGNED);
+        assertTrue(assertion.evaluate(withoutSlot).getOutput(), "R232: con lo slot assente la regola deve passare");
+    }
+
 
 
     // ===== Query (soap-query-request.xml) =====
@@ -1861,12 +2609,25 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
-    @Disabled("Q15 non può presentarsi: il gateway non valorizza homeCommunityId")
     @DisplayName("Q15 Attack")
     void q15Attack() throws Exception {
         SOAPPart original = getOriginalQueryDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.Q15);
         checkShield(poisonedClones, XDSFaultEnum.Q15);
+    }
+
+    /** Q15 controlla l'homeCommunityId della query solo se è presente: passa se manca o se è un URN OID. */
+    @Test
+    @DisplayName("Q15 passes when homeCommunityId is absent or a valid urn:oid")
+    void q15PassesWhenHomeAbsentOrValid() throws Exception {
+        var assertion = applicationContext.getBean(XDSFaultEnum.Q15.getAssertion());
+        SOAPPart withoutHome = getOriginalQueryDocument();
+        assertEquals("", xPathUtility.extract(withoutHome, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_ADHOC_QUERY_HOME));
+        assertTrue(assertion.evaluate(withoutHome).getOutput(), "Q15: homeCommunityId assente");
+        SOAPPart withHome = getOriginalQueryDocument();
+        applicationContext.getBean(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.QueryPoisonSupport.class)
+                .setAdhocQueryAttribute(withHome, "home", "urn:oid:2.16.840.1.113883.2.9.4.3.8");
+        assertTrue(assertion.evaluate(withHome).getOutput(), "Q15: homeCommunityId urn:oid valido");
     }
 
     @Test
@@ -1971,40 +2732,136 @@ import lombok.extern.slf4j.Slf4j;
         checkShield(poisonedClones, XDSFaultEnum.D6);
     }
 
+    // ===== Ambito delle regole per tipo di richiesta =====
+
     @Test
-    @DisplayName("Original delete document passes every delete rule")
-    void originalDeleteDocumentPassesEveryDeleteRule() throws Exception {
-        SOAPPart original = getOriginalDeleteDocument();
-        for (XDSFaultEnum fault : XDSFaultEnum.values()) {
-            if (!isDeleteRule(fault)) {
-                continue;
-            }
-            AssertionResultDto result = applicationContext.getBean(fault.getAssertion()).evaluate(original);
-            assertTrue(result.getOutput(), fault + ": la cancellazione originale non supera la regola");
-        }
+    @DisplayName("Shield validate passes on registration, query and delete")
+    void validatePassesOnEveryRequestType() {
+        assertDoesNotThrow(() -> shieldAssertionEngine.validate(getOriginalDocument()), "registrazione");
+        assertDoesNotThrow(() -> shieldAssertionEngine.validate(getOriginalQueryDocument()), "query");
+        assertDoesNotThrow(() -> shieldAssertionEngine.validate(getOriginalDeleteDocument()), "cancellazione");
     }
 
     @Test
-    @DisplayName("Original query document passes every query rule")
-    void originalQueryDocumentPassesEveryQueryRule() throws Exception {
-        SOAPPart original = getOriginalQueryDocument();
-        for (XDSFaultEnum fault : XDSFaultEnum.values()) {
-            if (!isQueryRule(fault)) {
-                continue;
-            }
-            AssertionResultDto result = applicationContext.getBean(fault.getAssertion()).evaluate(original);
-            assertTrue(result.getOutput(), fault + ": la query originale non supera la regola");
+    @DisplayName("Rules are selected by request type")
+    void rulesAreSelectedByRequestType() {
+        List<XDSFaultEnum> register = shieldAssertionEngine.rulesFor(getOriginalDocument());
+        List<XDSFaultEnum> query = shieldAssertionEngine.rulesFor(getOriginalQueryDocument());
+        List<XDSFaultEnum> delete = shieldAssertionEngine.rulesFor(getOriginalDeleteDocument());
+
+        // header SAML: su ogni richiesta
+        for (XDSFaultEnum header : List.of(XDSFaultEnum.PIT1, XDSFaultEnum.PIT13, XDSFaultEnum.PFC5)) {
+            assertTrue(register.contains(header) && query.contains(header) && delete.contains(header), header.name());
         }
+        // body di registrazione ed eccezioni: solo sulla registrazione
+        for (XDSFaultEnum submit : List.of(XDSFaultEnum.R3, XDSFaultEnum.R11, XDSFaultEnum.PIT51,
+                XDSFaultEnum.PFA7, XDSFaultEnum.PFA8, XDSFaultEnum.PFA15)) {
+            assertTrue(register.contains(submit), submit.name());
+            assertFalse(query.contains(submit) || delete.contains(submit), submit.name());
+        }
+        // query e cancellazione: solo sul proprio tipo di richiesta
+        assertTrue(query.contains(XDSFaultEnum.Q1) && !register.contains(XDSFaultEnum.Q1) && !delete.contains(XDSFaultEnum.Q1));
+        assertTrue(delete.contains(XDSFaultEnum.D1) && !register.contains(XDSFaultEnum.D1) && !query.contains(XDSFaultEnum.D1));
     }
 
     @Test
-    @DisplayName("Original document passes every rule")
-    void originalDocumentPassesEveryRule() throws Exception {
+    @DisplayName("wsa:Action of each fixture maps to its operation")
+    void actionMapsToOperation() {
+        assertEquals(java.util.Optional.of(ShieldOperationEnum.REGISTER), shieldAssertionEngine.operationOf(getOriginalDocument()));
+        assertEquals(java.util.Optional.of(ShieldOperationEnum.QUERY), shieldAssertionEngine.operationOf(getOriginalQueryDocument()));
+        assertEquals(java.util.Optional.of(ShieldOperationEnum.DELETE), shieldAssertionEngine.operationOf(getOriginalDeleteDocument()));
+        for (ShieldOperationEnum operation : ShieldOperationEnum.values()) {
+            assertEquals(java.util.Optional.of(operation), ShieldOperationEnum.fromAction(operation.getAction()), operation.name());
+        }
+        assertTrue(ShieldOperationEnum.fromAction("urn:ihe:iti:azione:sconosciuta").isEmpty());
+    }
+
+    @Test
+    @DisplayName("Rules run only on the operations they declare")
+    void rulesRunOnlyOnDeclaredOperations() {
+        for (ShieldOperationEnum operation : ShieldOperationEnum.values()) {
+            List<XDSFaultEnum> rules = shieldAssertionEngine.rulesFor(operation);
+            for (XDSFaultEnum fault : XDSFaultEnum.values()) {
+                assertEquals(fault.getOperations().contains(operation), rules.contains(fault), fault + " su " + operation);
+            }
+        }
+    }
+
+    /**
+     * Le regole disattivate non vengono eseguite dallo shield, ma la loro assertion deve restare corretta, così da
+     * poterle attivare aggiungendo le operazioni: il documento originale deve passare e ogni poison deve essere
+     * rilevato, valutando l'assertion direttamente.
+     */
+    @Test
+    @Disabled("Regole disattivate: da riattivare insieme alle regole (es. homeCommunityId)")
+    @DisplayName("Disabled rules are ready to be enabled")
+    void disabledRulesAreReadyToBeEnabled() throws Exception {
         SOAPPart original = getOriginalDocument();
         for (XDSFaultEnum fault : XDSFaultEnum.values()) {
-            AssertionResultDto result = applicationContext.getBean(fault.getAssertion()).evaluate(original);
-            assertTrue(result.getOutput(), fault + ": il documento originale non supera la regola");
+            if (!fault.isDisabled()) {
+                continue;
+            }
+            it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.AbstractShieldAssertion assertion =
+                    applicationContext.getBean(fault.getAssertion());
+            assertTrue(assertion.evaluate(original).getOutput(), fault + ": il documento originale non supera la regola");
+            for (SOAPPart poisoned : sme.mutate(original, fault)) {
+                assertFalse(assertion.evaluate(poisoned).getOutput(), fault + ": il poison non viene rilevato dalla regola");
+            }
         }
+    }
+
+    @Test
+    @DisplayName("Disabled rules are never run")
+    void disabledRulesAreNeverRun() {
+        for (XDSFaultEnum fault : XDSFaultEnum.values()) {
+            assertEquals(fault.getOperations().isEmpty(), fault.isDisabled(), fault.name());
+            if (!fault.isDisabled()) {
+                continue;
+            }
+            for (ShieldOperationEnum operation : ShieldOperationEnum.values()) {
+                assertFalse(shieldAssertionEngine.rulesFor(operation).contains(fault), fault + " su " + operation);
+            }
+        }
+        log.info("Regole disattivate: " + java.util.Arrays.stream(XDSFaultEnum.values()).filter(XDSFaultEnum::isDisabled).toList());
+    }
+
+    @Test
+    @DisplayName("Unknown wsa:Action evaluates only the rules common to every request")
+    void unknownActionEvaluatesOnlyCommonRules() throws Exception {
+        SOAPPart document = getOriginalDocument();
+        xPathUtility.injectText(document, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_WSA_ACTION,
+                "urn:ihe:iti:azione:sconosciuta");
+        List<XDSFaultEnum> rules = shieldAssertionEngine.rulesFor(document);
+        assertFalse(rules.isEmpty());
+        for (XDSFaultEnum fault : rules) {
+            assertTrue(fault.getOperations().containsAll(java.util.EnumSet.allOf(ShieldOperationEnum.class)), fault.name());
+        }
+        assertFalse(rules.contains(XDSFaultEnum.R3));
+    }
+
+    /**
+     * Ogni regola viene valutata sul documento originale di ciascun tipo di richiesta a cui si applica
+     * ({@link XDSFaultEnum#getOperations()}): le regole dell'header SAML su registrazione, query e cancellazione, le
+     * regole di registrazione su soap-request.xml, quelle di query su soap-query-request.xml e quelle di cancellazione
+     * su soap-delete-request.xml. I documenti originali sono validi, quindi ogni regola deve passare.
+     */
+    @Test
+    @DisplayName("Original documents pass every rule of their request type")
+    void originalDocumentPassesEveryRule() throws Exception {
+        java.util.Map<ShieldOperationEnum, SOAPPart> originals = originalDocuments();
+        int evaluations = 0;
+        for (XDSFaultEnum fault : XDSFaultEnum.values()) {
+            for (ShieldOperationEnum operation : fault.getOperations()) {
+                SOAPPart original = originals.get(operation);
+                if (original == null) {
+                    continue; // nessun documento originale per questo tipo di richiesta (UPDATE)
+                }
+                AssertionResultDto result = applicationContext.getBean(fault.getAssertion()).evaluate(original);
+                assertTrue(result.getOutput(), fault + ": il documento originale di " + operation + " non supera la regola");
+                evaluations++;
+            }
+        }
+        log.info("Regole valutate sui documenti originali: " + evaluations);
     }
 
     @Test
@@ -2013,6 +2870,9 @@ import lombok.extern.slf4j.Slf4j;
 
     	Integer counter = 0;
         for (XDSFaultEnum fault : XDSFaultEnum.values()) {
+            if (fault.isDisabled()) {
+                continue; // regola disattivata: non viene eseguita
+            }
 
             List<SOAPPart> poisonedClones = sme.mutate(getOriginalDocument(fault), fault);
 
@@ -2024,6 +2884,8 @@ import lombok.extern.slf4j.Slf4j;
     }
 
 	private Integer checkShield(List<SOAPPart> poisonedClones, XDSFaultEnum fault) {
+        // Regola disattivata: non viene eseguita, quindi il suo test viene saltato.
+        org.junit.jupiter.api.Assumptions.assumeFalse(fault.isDisabled(), fault + " è disattivata");
         Integer counter = 0;
 
 		for (SOAPPart poisonedClone : poisonedClones) {
@@ -2042,10 +2904,52 @@ import lombok.extern.slf4j.Slf4j;
 
             assertEquals(fault, shieldException.getFault());
             log.info("Shield block attack: " + shieldException.getFault());
+
+            // Test con l'intero shield, come in produzione: il messaggio passa dall'handler di invio, che esegue tutte
+            // le regole del tipo di richiesta nell'ordine di XDSFaultEnum e si ferma alla prima che fallisce.
+            // Deve essere bloccato proprio dalla regola del test.
+            XDSFaultEnum firstFired = firstFiredByShield(poisonedClone);
+            if (firstFired != fault) {
+                String message = fault + " poison " + counter + ": lo shield completo restituisce " + firstFired;
+                if (EXCLUSIVE_CHECK_STRICT) {
+                    org.junit.jupiter.api.Assertions.fail(message);
+                }
+                log.warn("SHIELD ORDINE: " + message);
+            } else {
+                log.info("Shield (completo) block attack: " + firstFired);
+            }
+
             log.info("=============================");
         }
 		return counter;
 	}
+
+    /**
+     * Controllo con lo shield completo: se {@code true} (default) il test fallisce quando il messaggio avvelenato viene
+     * bloccato da una regola diversa da quella del test; con {@code -Dshield.exclusive.check=warn} viene solo
+     * segnalato nel log ({@code SHIELD ORDINE}).
+     */
+    private static final boolean EXCLUSIVE_CHECK_STRICT =
+            !"warn".equalsIgnoreCase(System.getProperty("shield.exclusive.check", "strict"));
+
+    /**
+     * Regola con cui lo shield completo blocca il messaggio: il messaggio viene inviato con {@code sendRawData}, il cui
+     * handler esegue tutte le regole come in produzione. {@code null} se nessuna regola lo blocca.
+     */
+    private XDSFaultEnum firstFiredByShield(SOAPPart poisoned) {
+        try {
+            client.sendRawData(poisoned);
+        } catch (Exception ex) {
+            for (Object throwable : ExceptionUtils.getThrowableList(ex)) {
+                if (throwable instanceof ShieldException shieldException) {
+                    return shieldException.getFault();
+                }
+            }
+            return null;
+        }
+        return null;
+    }
+
     
     /**
      * Salva il messaggio avvelenato in target/shield-poison/&lt;CODICE&gt;-poison-&lt;n&gt;.xml, per verificare cosa ha
@@ -2079,22 +2983,30 @@ import lombok.extern.slf4j.Slf4j;
         return loadDocument("/Files/soap-delete-request.xml");
     }
 
-    /** Documento di partenza per la regola: query, cancellazione o registrazione. */
+    /**
+     * Documento originale per ogni tipo di richiesta. L'aggiornamento (UPDATE) non ha un documento proprio: le sue
+     * regole sono le stesse della registrazione e vengono verificate su soap-request.xml.
+     */
+    private java.util.Map<ShieldOperationEnum, SOAPPart> originalDocuments() {
+        java.util.Map<ShieldOperationEnum, SOAPPart> out = new java.util.EnumMap<>(ShieldOperationEnum.class);
+        out.put(ShieldOperationEnum.REGISTER, getOriginalDocument());
+        out.put(ShieldOperationEnum.QUERY, getOriginalQueryDocument());
+        out.put(ShieldOperationEnum.DELETE, getOriginalDeleteDocument());
+        return out;
+    }
+
+    /**
+     * Documento di partenza per i poison della regola, scelto in base al suo ambito: registrazione se la regola si
+     * applica alla registrazione (header SAML e body di registrazione), altrimenti query o cancellazione.
+     */
     private SOAPPart getOriginalDocument(XDSFaultEnum fault) {
-        if (isQueryRule(fault)) {
+        if (fault.appliesTo(ShieldOperationEnum.REGISTER)) {
+            return getOriginalDocument();
+        }
+        if (fault.appliesTo(ShieldOperationEnum.QUERY)) {
             return getOriginalQueryDocument();
         }
-        return isDeleteRule(fault) ? getOriginalDeleteDocument() : getOriginalDocument();
-    }
-
-    private static boolean isDeleteRule(XDSFaultEnum fault) {
-        return it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.AbstractShieldDeleteAssertion.class
-                .isAssignableFrom(fault.getAssertion());
-    }
-
-    private static boolean isQueryRule(XDSFaultEnum fault) {
-        return it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.AbstractShieldQueryAssertion.class
-                .isAssignableFrom(fault.getAssertion());
+        return getOriginalDeleteDocument();
     }
 
     private SOAPPart loadDocument(String resource) {

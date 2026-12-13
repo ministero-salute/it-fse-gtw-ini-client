@@ -538,6 +538,18 @@ public final class ShieldValueSets {
 		"85208-7",
 		"112063-3",
 		"111827-2");
+	/**
+	 * OID dei sistemi di codifica delle strutture sanitarie (Affinity Domain, Tabella 5.2-1), ammessi come assigning
+	 * authority di authorInstitution e locality (tipo XON).
+	 */
+	public static final Set<String> HEALTHCARE_ORGANIZATION_OIDS = Set.of(
+		"2.16.840.1.113883.2.9.4.1.1",  // FLS.11 - Aziende Sanitarie
+		"2.16.840.1.113883.2.9.4.1.2",  // HSP.11/HSP.11bis - strutture di ricovero
+		"2.16.840.1.113883.2.9.4.1.3",  // STS.11 - strutture specialistiche
+		"2.16.840.1.113883.2.9.4.1.5",  // RIA.11 - centri di riabilitazione
+		"2.16.840.1.113883.2.9.4.1.12", // UNI 10529 - strutture trasfusionali
+		"2.16.840.1.113883.2.9.4.2.1",  // Regioni
+		"2.16.840.1.113883.2.9.4.1.9"); // Farmacie
 	/** Ruoli ammessi per subject:role (GuidedVocabulary.Role). */
 	public static final Set<String> ROLE_CODES = Set.of(
 		"AAS",

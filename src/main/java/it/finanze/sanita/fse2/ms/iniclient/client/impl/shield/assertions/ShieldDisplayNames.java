@@ -420,6 +420,58 @@ public final class ShieldDisplayNames {
 		entry("AD_PSC999", "Altro", "Astrologia")
 	);
 
+	/**
+	 * Display name ammessi per il typeCode: il Display Name LOINC in inglese della Tabella 2.19-1 dell'affinity domain
+	 * e le descrizioni in italiano usate dal gateway (enum dei tipi documento) e raccomandate dagli schematron dei CDA
+	 * (es. "Nota di consulto"). Il confronto ignora maiuscole e minuscole (vedi {@link #isValidIgnoreCase}).
+	 */
+	public static final Map<String, Set<String>> TYPE_CODE = Map.ofEntries(
+		entry("57833-6", "Prescription for medication", "Prescrizione farmaceutica"),
+		entry("60591-5", "Patient summary Document", "Profilo Sanitario Sintetico"),
+		entry("11502-2", "Laboratory report", "Referto di Laboratorio"),
+		entry("57829-4", "Prescription for medical equipment or product", "Prescrizione per prodotto o apparecchiature mediche"),
+		entry("34105-7", "Hospital Discharge summary", "Lettera di dimissione ospedaliera"),
+		entry("18842-5", "Discharge summary", "Lettera di dimissione non ospedaliera"),
+		entry("59258-4", "Emergency department Discharge summary", "Verbale di pronto soccorso"),
+		entry("68604-8", "Radiology Diagnostic study note", "Referto di radiologia", "Referto radiologico"),
+		entry("11526-1", "Pathology study", "Referto di anatomia patologica"),
+		entry("59284-0", "Consent Document", "Documento dei consensi"),
+		entry("104531-9", "Temporary incapacity certificate", "Certificato di malattia"),
+		entry("57832-8", "Prescription for diagnostic or specialist care", "Prescrizione diagnostica o specialistica"),
+		entry("60593-1", "Medication dispensed.extended Document", "Erogazione farmaceutica"),
+		entry("11488-4", "Consult note", "Referto specialistico", "Nota di consulto"),
+		entry("57827-8", "Reason for co-payment exemption", "Documento di esenzione"),
+		entry("81223-0", "Referral note - recommended C-CDA R2.0 and R2.1 sections", "Erogazione specialistica"),
+		entry("18776-5", "Plan of care note", "Piano terapeutico"),
+		entry("97500-3", "Proof of COVID-19 immunization or negative status certificate", "Certificazione verde Covid-19 (Digital Green Certificate)"),
+		entry("87273-9", "Immunization note", "Scheda di singola vaccinazione", "Scheda singola vaccinazione"),
+		entry("82593-5", "Immunization summary report", "Certificato vaccinale"),
+		entry("97499-8", "Proof of COVID-19 recovery certificate", "Certificato di guarigione da Covid-19"),
+		entry("55750-4", "Patient safety report", "Resoconto relativo alla sicurezza del paziente"),
+		entry("68814-3", "Pediatrics Evaluation note", "Bilanci di salute pediatrici"),
+		entry("103140-0", "Personal health attachment Document", "Personal health attachment (documento generico inserito dal paziente in caso di taccuino)"),
+		entry("102033-8", "Personnel Pathology network list", "Pathology network list (documento proveniente da reti di patologie)"),
+		entry("103144-2", "Medical equipment dispensed.brief Document", "Medical equipment dispensed.brief"),
+		entry("103145-9", "Medical equipment dispensed.extended Document", "Medical equipment dispensed.extended"),
+		entry("103146-7", "Specialist care dispensed.brief Document", "Specialist care dispensed.brief"),
+		entry("103147-5", "Specialist care dispensed.extended Document", "Specialist care dispensed.extended"),
+		entry("101136-0", "Radiation oncology End of treatment letter", "Lettera di fine trattamento"),
+		entry("101134-5", "Appointment reminder", "Promemoria di appuntamento"),
+		entry("101133-7", "Organ AndOr tissue donation consent Document", "Consenso alla donazione di organo e/o tessuto"),
+		entry("100971-1", "Clinical record panel", "Cartella clinica"),
+		entry("53576-5", "Personal Health Monitoring Report", "Documento contenente dati Taccuino, Bundle di tipo collection"),
+		entry("101881-1", "Implant card", "Tessera portatori di impianto"),
+		entry("108276-7", "Screening invitation letter", "Lettera di invito per screening o altri percorsi di prevenzione"),
+		entry("111490-9", "Immunization Invitation Letter", "Lettera di invito per vaccinazione"),
+		entry("112062-5", "Telehealth Personal Health Monitoring Report", "Relazione di Telemonitoraggio"),
+		entry("75496-0", "Telehealth Note", "Referto di Televisita"),
+		entry("85208-7", "Telehealth Consult note", "Referto di Teleconsulto"),
+		entry("112063-3", "Telehealth Teleassistance Report", "Referto di Teleassistenza"),
+		entry("111827-2", "Telehealth Periodic Personal Health Monitoring Report", "Report settimanale di telemonitoraggio"),
+		entry("29304-3", "Erogazione farmaceutica"),
+		entry("28653-4", "Certificato di malattia")
+	);
+
 	/** Descrizioni ammesse per codice (9 codici). */
 	public static final Map<String, Set<String>> CONTENT_TYPE_CODE = Map.ofEntries(
 		entry("CON", "Consulto"),
@@ -447,6 +499,25 @@ public final class ShieldDisplayNames {
 			}
 			Set<String> descriptions = allowed.get(classification.getAttribute("nodeRepresentation").trim());
 			if (descriptions != null && !descriptions.contains(displayName.trim())) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Come {@link #isValid(NodeList, Map)}, ma il display name viene confrontato con le descrizioni ammesse ignorando
+	 * maiuscole e minuscole (es. "Nota di consulto", "NOTA DI CONSULTO").
+	 */
+	public static boolean isValidIgnoreCase(NodeList classifications, Map<String, Set<String>> allowed) {
+		for (int i = 0; classifications != null && i < classifications.getLength(); i++) {
+			Element classification = (Element) classifications.item(i);
+			String displayName = displayName(classification);
+			if (!ShieldChecks.present(displayName)) {
+				return false;
+			}
+			Set<String> descriptions = allowed.get(classification.getAttribute("nodeRepresentation").trim());
+			if (descriptions != null && descriptions.stream().noneMatch(d -> d.equalsIgnoreCase(displayName.trim()))) {
 				return false;
 			}
 		}

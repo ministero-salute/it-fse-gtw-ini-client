@@ -727,6 +727,12 @@ public enum EnvelopeXPathEnum {
 	SHIELD_DE_SLOT_SUBJECT_APPLICATION_VALUES(
 	    "//*[local-name()='ExtrinsicObject']/*[local-name()='Slot' and @name='urn:ihe:iti:xds:2024:SubjectApplication']/*[local-name()='ValueList']/*[local-name()='Value']"
 	),
+	SHIELD_DE_SLOT_DESCRIPTION(
+	    "//*[local-name()='ExtrinsicObject']/*[local-name()='Slot' and @name='urn:ita:2022:description']"
+	),
+	SHIELD_DE_SLOT_DESCRIPTION_VALUES(
+	    "//*[local-name()='ExtrinsicObject']/*[local-name()='Slot' and @name='urn:ita:2022:description']/*[local-name()='ValueList']/*[local-name()='Value']"
+	),
 	SHIELD_SUBMISSION_TIME(
 	    "//*[local-name()='RegistryPackage']/*[local-name()='Slot' and @name='submissionTime']"
 	),
@@ -1072,6 +1078,15 @@ public enum EnvelopeXPathEnum {
 	SHIELD_SUBMIT_OBJECTS_REQUEST_SLOTS(
 	    "//*[local-name()='SubmitObjectsRequest']//*[local-name()='Slot']"
 	),
+	SHIELD_SUBMIT_OBJECTS_REQUEST_CLASSIFICATIONS(
+	    "//*[local-name()='SubmitObjectsRequest']//*[local-name()='Classification']"
+	),
+	SHIELD_DE_LIMITED_METADATA_CLASSIFICATION(
+	    "//*[local-name()='Classification' and @classificationNode='urn:uuid:ab9b591b-83ab-4d03-8f5d-f93b1fb92e85']"
+	),
+	SHIELD_SS_LIMITED_METADATA_CLASSIFICATION(
+	    "//*[local-name()='Classification' and @classificationNode='urn:uuid:5003a9db-8d8d-49e6-bf0c-990e34ac7707']"
+	),
 	SHIELD_REGISTRY_PACKAGES(
 	    "//*[local-name()='SubmitObjectsRequest']/*[local-name()='RegistryObjectList']/*[local-name()='RegistryPackage']"
 	),
@@ -1080,6 +1095,9 @@ public enum EnvelopeXPathEnum {
 	),
 	SHIELD_ASSOCIATIONS(
 	    "//*[local-name()='SubmitObjectsRequest']/*[local-name()='RegistryObjectList']/*[local-name()='Association']"
+	),
+	SHIELD_PIT10_ORGANIZATION_ATTRIBUTE(
+	    "//*[local-name()='AttributeStatement']/*[local-name()='Attribute' and @Name='urn:oasis:names:tc:xspa:1.0:subject:organization']"
 	),
 	SHIELD_SUBMIT_OBJECTS_REQUEST_EXTERNAL_IDENTIFIERS(
 	    "//*[local-name()='SubmitObjectsRequest']//*[local-name()='ExternalIdentifier']"

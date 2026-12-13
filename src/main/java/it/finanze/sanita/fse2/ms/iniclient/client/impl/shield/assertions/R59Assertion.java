@@ -19,7 +19,11 @@ public class R59Assertion extends AbstractShieldAssertion {
         String value = xPathUtility.extract(
                 document, EnvelopeXPathEnum.R59_DOCUMENTENTRY_TYPECODE_OBJECTTYPE);
 
-        boolean output = "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification".equals(value);
+        // L'objectType deve essere valorizzato (un valore vuoto è un errore) e uguale a quello atteso.
+
+        boolean output = ShieldChecks.present(value)
+
+                && "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification".equals(value);
 
         return AssertionResultDto.builder()
                 .output(output)

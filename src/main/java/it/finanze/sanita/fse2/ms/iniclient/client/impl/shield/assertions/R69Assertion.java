@@ -19,7 +19,9 @@ public class R69Assertion extends AbstractShieldAssertion {
         String value = xPathUtility.extract(
                 document, EnvelopeXPathEnum.R69_DOCUMENTENTRY_PATIENTID_DISPLAY_NAME);
 
-        boolean output = "XDSDocumentEntry.patientId".equals(value);
+        // Il display name deve essere valorizzato (un valore vuoto è un errore) e uguale a XDSDocumentEntry.patientId.
+        boolean output = ShieldChecks.present(value)
+                && "XDSDocumentEntry.patientId".equals(value);
 
         return AssertionResultDto.builder()
                 .output(output)

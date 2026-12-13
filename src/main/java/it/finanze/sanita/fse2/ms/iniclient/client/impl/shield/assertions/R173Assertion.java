@@ -19,8 +19,9 @@ import lombok.extern.slf4j.Slf4j;
  * <p>
  * Oltre al formato XON (R174), ogni authorInstitution del DocumentEntry e del SubmissionSet deve avere i componenti
  * valorizzati: {@code NOME^^^^^&OID&ISO^^^^IDENTIFICATIVO}, con nome della struttura e identificativo non vuoti e
- * l'assigning authority un OID numerico. Che la struttura indicata esista lo può verificare solo il sistema che riceve.
- * Se lo slot non è presente la regola passa: l'assenza è verificata da R25/R91.
+ * l'assigning authority tra gli OID dei sistemi di codifica delle strutture sanitarie
+ * ({@link ShieldValueSets#HEALTHCARE_ORGANIZATION_OIDS}, Tabella 5.2-1 dell'affinity domain). Che la struttura indicata esista lo può verificare solo il sistema che riceve.
+ * Se lo slot non è presente la regola passa: l'assenza è verificata da R17/R219.
  */
 @Slf4j
 @Component
@@ -49,7 +50,7 @@ public class R173Assertion extends AbstractShieldAssertion {
         Matcher matcher = AUTHOR_INSTITUTION.matcher(value == null ? "" : value.trim());
         return matcher.matches()
                 && ShieldChecks.present(matcher.group(1))
-                && ShieldChecks.matches(ShieldChecks.OID, matcher.group(2))
+                && ShieldValueSets.HEALTHCARE_ORGANIZATION_OIDS.contains(matcher.group(2).trim())
                 && ShieldChecks.present(matcher.group(3));
     }
 }

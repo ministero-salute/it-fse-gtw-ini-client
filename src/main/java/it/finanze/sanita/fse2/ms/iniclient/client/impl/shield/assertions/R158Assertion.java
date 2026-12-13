@@ -10,23 +10,23 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * R158 - Wrong value of DocumentEntry.status
+ * <p>
+ * Se l'attributo {@code status} dell'ExtrinsicObject è valorizzato, deve essere
+ * {@code urn:oasis:names:tc:ebxml-regrep:StatusType:Approved}. Un attributo assente o vuoto non viene segnalato qui:
+ * è compito di R149.
  */
 @Component
 @RequiredArgsConstructor
 public class R158Assertion extends AbstractShieldAssertion {
 
-    private final XPathUtility xPathUtility;
     private final ShieldXPathSupport shieldXPath;
 
     @Override
     public AssertionResultDto evaluate(SOAPPart document) throws XPathExpressionException {
-        // Ogni valore deve (un valore vuoto non è consentito) essere urn:oasis:names:tc:ebxml-regrep:StatusType:Approved.
-        java.util.List<String> values = shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_EXTRINSIC_OBJECT_STATUS);
-        // Il valore è obbligatorio: se manca la regola fallisce.
-        if (values.isEmpty()) {
-            return ShieldChecks.result(false, null);
-        }
-        for (String value : values) {
+        for (String value : shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_EXTRINSIC_OBJECT_STATUS)) {
+            if (!ShieldChecks.present(value)) {
+                continue; // status assente o vuoto: è compito di R149
+            }
             if (!"urn:oasis:names:tc:ebxml-regrep:StatusType:Approved".equals(value)) {
                 return ShieldChecks.result(false, null);
             }

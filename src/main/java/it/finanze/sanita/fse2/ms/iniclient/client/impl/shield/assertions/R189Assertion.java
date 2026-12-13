@@ -4,10 +4,17 @@ import javax.xml.soap.SOAPPart;
 import javax.xml.xpath.XPathExpressionException;
 
 import org.springframework.stereotype.Component;
+import org.w3c.dom.NodeList;
 
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * R189 - Wrong value of the coding scheme of eventCodeList: it is empty
+ * <p>
+ * Ogni Classification eventCodeList deve avere lo slot {@code codingScheme} presente e valorizzato. Il valore (l'OID del
+ * sistema di codifica) non viene verificato. Se la Classification è assente la regola passa: l'eventCodeList è facoltativa.
+ */
 @Component
 @RequiredArgsConstructor
 public class R189Assertion extends AbstractShieldAssertion {
@@ -16,19 +23,12 @@ public class R189Assertion extends AbstractShieldAssertion {
 
     @Override
     public AssertionResultDto evaluate(SOAPPart document) throws XPathExpressionException {
-
-    	String value = xPathUtility.extract(document, EnvelopeXPathEnum.EVENTCODELIST_CODING_SCHEME);
-
-		boolean output = true;
-
-		if (value == null || value.isBlank()) {
-            output = false;
+        NodeList classifications = xPathUtility.extractNodes(document, EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION);
+        for (int i = 0; classifications != null && i < classifications.getLength(); i++) {
+            if (!ShieldChecks.hasCodingScheme(classifications.item(i))) {
+                return ShieldChecks.result(false, null);
+            }
         }
-
-        return AssertionResultDto.builder()
-                .output(output)
-                .messageParameters(null)
-                .build();
+        return ShieldChecks.result(true, null);
     }
-    
 }

@@ -8,6 +8,11 @@ import org.springframework.stereotype.Component;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * R20 - Missing DocumentEntry.sourcePatientId
+ * <p>
+ * Lo slot {@code sourcePatientId} deve esserci ed essere valorizzato. Il formato del valore è compito di R171.
+ */
 @Component
 @RequiredArgsConstructor
 public class R20Assertion extends AbstractShieldAssertion {

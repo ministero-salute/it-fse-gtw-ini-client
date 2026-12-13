@@ -10,23 +10,22 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * R171 - Wrong format of DocumentEntry.sourcePatientId
+ * <p>
+ * Ogni valore valorizzato di {@code sourcePatientId} deve rispettare il formato dell'affinity domain
+ * ({@code CF^^^&2.16.840.1.113883.2.9.4.3.2&ISO}). Slot assente e valore vuoto sono compito di R20.
  */
 @Component
 @RequiredArgsConstructor
 public class R171Assertion extends AbstractShieldAssertion {
 
-    private final XPathUtility xPathUtility;
     private final ShieldXPathSupport shieldXPath;
 
     @Override
     public AssertionResultDto evaluate(SOAPPart document) throws XPathExpressionException {
-        // Ogni valore deve (un valore vuoto non è consentito) rispettare il formato atteso.
-        java.util.List<String> values = shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_DE_SOURCE_PATIENT_ID_VALUE);
-        // Il valore è obbligatorio: se manca la regola fallisce.
-        if (values.isEmpty()) {
-            return ShieldChecks.result(false, null);
-        }
-        for (String value : values) {
+        for (String value : shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_DE_SOURCE_PATIENT_ID_VALUE)) {
+            if (!ShieldChecks.present(value)) {
+                continue; // sourcePatientId assente o vuoto: è compito di R20
+            }
             if (!ShieldChecks.matches(ShieldChecks.PATIENT_ID, value)) {
                 return ShieldChecks.result(false, null);
             }

@@ -7,30 +7,35 @@ import org.springframework.stereotype.Component;
 
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * R45 - Wrong value of DocumentEntry.formatCode
+ * <p>
+ * Ogni formatCode valorizzato (il {@code nodeRepresentation} della Classification {@code urn:uuid:a09d5840-…}) deve
+ * essere tra i codici ammessi ({@link ShieldValueSets#FORMAT_CODE_CODES}, gli stessi di {@code LowLevelDocEnum} del
+ * gateway).
+ * <p>
+ * Se la Classification formatCode è assente o il codice non è valorizzato la regola passa: è compito di R65 e R192.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class R45Assertion extends AbstractShieldAssertion {
 
-    private final XPathUtility xPathUtility;
     private final ShieldXPathSupport shieldXPath;
 
     @Override
     public AssertionResultDto evaluate(SOAPPart document) throws XPathExpressionException {
-        // Ogni valore deve (un valore vuoto non è consentito) rispettare il formato atteso.
-        java.util.List<String> values = shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_FORMAT_CODE_NODE_REPRESENTATION);
-        // Il valore è obbligatorio: se manca la regola fallisce.
-        if (values.isEmpty()) {
-            return ShieldChecks.result(false, null);
-        }
-        for (String value : values) {
-            if (!ShieldChecks.matches(ShieldChecks.FORMAT_CODE, value)) {
+        for (String value : shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_FORMAT_CODE_NODE_REPRESENTATION)) {
+            if (!ShieldChecks.present(value)) {
+                continue; // formatCode non valorizzato: è compito di R65 / R192
+            }
+            if (!ShieldValueSets.FORMAT_CODE_CODES.contains(value)) {
+                log.warn("R45: formatCode non ammesso: '{}'", value);
                 return ShieldChecks.result(false, null);
             }
         }
-        return ShieldChecks.result(true, null);
+        return ShieldChecks.ok();
     }
 }

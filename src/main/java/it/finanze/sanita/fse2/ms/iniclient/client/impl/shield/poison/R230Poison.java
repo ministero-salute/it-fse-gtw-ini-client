@@ -10,7 +10,7 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.XPathUt
 import lombok.RequiredArgsConstructor;
 
 /**
- * Poison per R230: rimuove SHIELD_DE_SLOT_SUBJECT_APPLICATION
+ * Poison per R230: lascia lo slot SubjectApplication presente ma con il valore vuoto.
  */
 @Component
 @RequiredArgsConstructor
@@ -21,7 +21,7 @@ public class R230Poison extends AbstractShieldPoison {
     @Override
     public SOAPPart mutate(SOAPPart document) throws XPathExpressionException {
         SOAPPart cloned = cloneSoapPart(document);
-        xPathUtility.remove(cloned, EnvelopeXPathEnum.SHIELD_DE_SLOT_SUBJECT_APPLICATION);
+        xPathUtility.injectText(cloned, EnvelopeXPathEnum.SHIELD_DE_SLOT_SUBJECT_APPLICATION_VALUES, "");
         return cloned;
     }
 }

@@ -19,7 +19,9 @@ public class R76Assertion extends AbstractShieldAssertion {
         String value = xPathUtility.extract(
                 document, EnvelopeXPathEnum.R76_DOCUMENTENTRY_UNIQUEID_DISPLAY_NAME);
 
-        boolean output = "XDSDocumentEntry.uniqueId".equals(value);
+        // Il display name deve essere valorizzato (un valore vuoto è un errore) e uguale a XDSDocumentEntry.uniqueId.
+        boolean output = ShieldChecks.present(value)
+                && "XDSDocumentEntry.uniqueId".equals(value);
 
         return AssertionResultDto.builder()
                 .output(output)

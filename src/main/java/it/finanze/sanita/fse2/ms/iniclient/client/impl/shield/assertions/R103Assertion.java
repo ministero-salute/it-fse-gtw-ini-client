@@ -22,9 +22,9 @@ public class R103Assertion extends AbstractShieldAssertion {
     public AssertionResultDto evaluate(SOAPPart document) throws XPathExpressionException {
         // Ogni valore deve (un valore vuoto non è consentito) rispettare il formato atteso.
         java.util.List<String> values = shieldXPath.extractAll(document, EnvelopeXPathEnum.SHIELD_SS_PATIENT_ID_VALUE);
-        // Il valore è obbligatorio: se manca la regola fallisce.
+        // ExternalIdentifier o attributo value assenti: è compito di R117.
         if (values.isEmpty()) {
-            return ShieldChecks.result(false, null);
+            return ShieldChecks.result(true, null);
         }
         for (String value : values) {
             if (!ShieldChecks.matches(ShieldChecks.PATIENT_ID, value)) {
