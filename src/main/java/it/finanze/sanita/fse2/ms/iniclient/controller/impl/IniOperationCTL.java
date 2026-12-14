@@ -18,7 +18,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
-import jakarta.servlet.http.HttpServletRequest;
 import javax.xml.bind.JAXB;
 import javax.xml.bind.JAXBElement;
 
@@ -37,6 +36,8 @@ import it.finanze.sanita.fse2.ms.iniclient.config.mongo.MongoDatabaseCFG;
 import it.finanze.sanita.fse2.ms.iniclient.config.mongo.MongoPropertiesCFG;
 import it.finanze.sanita.fse2.ms.iniclient.controller.IIniOperationCTL;
 import it.finanze.sanita.fse2.ms.iniclient.dto.DeleteRequestDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.DocumentEntryDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.DocumentTreeDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.GetMergedMetadatiDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.GetMetadatiReqDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.GetReferenceReqDTO;
@@ -44,15 +45,17 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.IniAuditsDto;
 import it.finanze.sanita.fse2.ms.iniclient.dto.IniResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.JWTTokenDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.MergedMetadatiRequestDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateOscuramentoRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateRequestDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetDocumentMetadataResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetMergedMetadatiResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetMetadatiCrashProgramDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetMetadatiCrashProgramResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetMetadatiResponseDTO;
-import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetReferenceResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.IniTraceResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.LogTraceInfoDTO;
 import it.finanze.sanita.fse2.ms.iniclient.enums.ProcessorOperationEnum;
+import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.NotFoundException;
 import it.finanze.sanita.fse2.ms.iniclient.repository.entity.IniEdsInvocationETY;
 import it.finanze.sanita.fse2.ms.iniclient.repository.entity.IssuerETY;
 import it.finanze.sanita.fse2.ms.iniclient.service.IAuditIniSrv;
@@ -61,6 +64,8 @@ import it.finanze.sanita.fse2.ms.iniclient.service.IIniInvocationSRV;
 import it.finanze.sanita.fse2.ms.iniclient.service.IIssuerSRV;
 import it.finanze.sanita.fse2.ms.iniclient.utility.JsonUtility;
 import it.finanze.sanita.fse2.ms.iniclient.utility.RequestUtility;
+import it.finanze.sanita.fse2.ms.iniclient.utility.common.CommonUtility;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import oasis.names.tc.ebxml_regrep.xsd.lcm._3.SubmitObjectsRequest;
 import oasis.names.tc.ebxml_regrep.xsd.query._3.AdhocQueryResponse;
@@ -106,8 +111,7 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 		log.debug("Workflow instance id received:" + workflowInstanceId + ", calling ini invocation client...");
 		final LogTraceInfoDTO traceInfoDTO = getLogTraceInfo();
 
-		log.info(Constants.Logs.START_LOG, Constants.Logs.CREATE, Constants.Logs.TRACE_ID_LOG,
-				traceInfoDTO.getTraceID(), Constants.Logs.WORKFLOW_INSTANCE_ID, workflowInstanceId);
+		log.info(Constants.Logs.START_LOG, Constants.Logs.CREATE, Constants.Logs.TRACE_ID_LOG, traceInfoDTO.getTraceID(), Constants.Logs.WORKFLOW_INSTANCE_ID, workflowInstanceId);
 
 		IniResponseDTO res = null;
 		IniEdsInvocationETY iniETY = iniInvocationSRV.findByWII(workflowInstanceId, ProcessorOperationEnum.PUBLISH, new Date());
@@ -141,7 +145,8 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 
 		IssuerETY issuer = null;
 		if (!iniCFG.isMockEnable()) {
-			res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.PUBLISH,iniETY);
+			String edsPublished = resolveEdsPublished(iniETY.getIssuer(), null);
+			res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.PUBLISH, iniETY, edsPublished);
 		} else {
 			issuer = issuserSRV.findByIssuer(iniETY.getIssuer());
 			boolean mocked = true;
@@ -149,9 +154,11 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 				mocked = issuer.getMock();
 			}
 			if (!mocked) {
-				res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.PUBLISH,iniETY);
+				String edsPublished = resolveEdsPublished(iniETY.getIssuer(), issuer);
+				res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.PUBLISH, iniETY, edsPublished);
 			} else {
-				res = iniMockInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.PUBLISH);
+				String edsPublished = resolveEdsPublished(iniETY.getIssuer(), issuer);
+				res = iniMockInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.PUBLISH, edsPublished);
 			}
 		}
 
@@ -266,18 +273,21 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 		}
 
 		IssuerETY issuer = null;
+		// The new document copies the EDSpublished slot of the replaced one, as is:
+		// if the replaced document had no slot, none is written (null).
+		String edsPublished = extractEdsPublished(iniETY);
 		if (!iniCFG.isMockEnable()) {
-			res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE,iniETY);
+			res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE, iniETY, edsPublished);
 		} else {
 			issuer = issuserSRV.findByIssuer(iniETY.getIssuer());
 			boolean mocked = true;
 			if (issuer != null) {
 				mocked = issuer.getMock();
 			}
-			if (!mocked) {	
-				res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE,iniETY);
+			if (!mocked) {
+				res = iniInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE, iniETY, edsPublished);
 			} else {
-				res = iniMockInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE);
+				res = iniMockInvocationSRV.publishOrReplaceOnIni(workflowInstanceId, ProcessorOperationEnum.REPLACE, edsPublished);
 			}
 		}
 
@@ -285,9 +295,36 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 				Constants.Logs.TRACE_ID_LOG, traceInfoDTO.getTraceID(),
 				Constants.Logs.WORKFLOW_INSTANCE_ID, workflowInstanceId);
 
-		boolean mockUar = isMockUar(iniETY.getIssuer(), issuer);
+		// mockEds must reflect the slot actually written: unless the document inherits
+		// EDSpublished=TRUE from the replaced one, the indexer must not call EDS.
+		boolean mockUar = !"TRUE".equals(edsPublished);
 
 		return new IniTraceResponseDTO(getLogTraceInfo(), res.getEsito(), res.getMessage(),mockUar);
+	}
+
+	/**
+	 * EDSpublished value to write for the new document (the replaced document's value),
+	 * carried by the dispatcher inside the already decrypted document entry.
+	 *
+	 * @return {@code "TRUE"} or {@code "FALSE"} (case-insensitive, surrounding blanks ignored);
+	 *         {@code null} if missing or not a valid value, in which case no slot is written
+	 */
+	private static String extractEdsPublished(final IniEdsInvocationETY iniETY) {
+		DocumentTreeDTO tree = RequestUtility.extractDocumentsFromMetadata(iniETY.getMetadata());
+		DocumentEntryDTO documentEntry = tree.getDocumentEntry() != null
+				? CommonUtility.extractDocumentEntry(tree.getDocumentEntry()) : null;
+		String value = documentEntry != null ? documentEntry.getEdsPublished() : null;
+		if (value == null) {
+			return null;
+		}
+		value = value.trim();
+		if ("TRUE".equalsIgnoreCase(value)) {
+			return "TRUE";
+		}
+		if ("FALSE".equalsIgnoreCase(value)) {
+			return "FALSE";
+		}
+		return null;
 	}
 
 	@Override
@@ -316,29 +353,31 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 	}
 
 	@Override
-	public ResponseEntity<GetReferenceResponseDTO> getReference(String idDoc, GetReferenceReqDTO requestBody,HttpServletRequest request) {
-		// DELETE - REPLACE
+	public ResponseEntity<GetDocumentMetadataResponseDTO> getDocumentMetadata(String idDoc, GetReferenceReqDTO requestBody, HttpServletRequest request) {
 		JWTTokenDTO token = new JWTTokenDTO();
 		token.setPayload(requestBody.getToken());
-		GetReferenceResponseDTO out = null;
-		IssuerETY issuer = null;
-		if (!iniCFG.isMockEnable()) {
-			out = iniInvocationSRV.getReference(idDoc, token,requestBody.getWorkflowInstanceId());
-		} else {
-			issuer = issuserSRV.findByIssuer(requestBody.getToken().getIss());
-			boolean mocked = true;
-			if (issuer != null) {
-				mocked = issuer.getMock();
-			}
-			if (!mocked) {	
-				out = iniInvocationSRV.getReference(idDoc, token,requestBody.getWorkflowInstanceId());
+		GetDocumentMetadataResponseDTO out;
+		try {
+			if (!iniCFG.isMockEnable()) {
+				out = iniInvocationSRV.getDocumentMetadata(idDoc, token, requestBody.getWorkflowInstanceId());
 			} else {
-				out = iniMockInvocationSRV.getReference(idDoc, token);
+				boolean mocked = issuserSRV.isMocked(requestBody.getToken().getIss());
+				if (!mocked) {
+					out = iniInvocationSRV.getDocumentMetadata(idDoc, token, requestBody.getWorkflowInstanceId());
+				} else {
+					IssuerETY issuer = issuserSRV.findByIssuer(requestBody.getToken().getIss());
+					out = iniMockInvocationSRV.getDocumentMetadata(idDoc, token, requestBody.getWorkflowInstanceId(),
+							resolveEdsPublished(requestBody.getToken().getIss(), issuer));
+				}
 			}
-
+		} catch (NotFoundException ex) {
+			// Documento non trovato su INI: lasciata propagare al ControllerExceptionHandler (404), come per get-reference
+			throw ex;
+		} catch (Exception ex) {
+			log.error("Error in getDocumentMetadata for idDoc {}", idDoc, ex);
+			out = new GetDocumentMetadataResponseDTO();
+			out.setErrorMessage(ex.getMessage());
 		}
-		
-		out.setMockEds(isMockUar(requestBody.getToken().getIss(), issuer));
 		return new ResponseEntity<>(out, HttpStatus.OK);
 	}
 
@@ -356,10 +395,11 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 			if (issuer != null) {
 				mocked = issuer.getMock();
 			}
-			if (!mocked) {	
+			if (!mocked) {
 				mergedMetadati = iniInvocationSRV.getMergedMetadati(requestBody.getIdDoc(), requestBody);
 			} else {
-				mergedMetadati = iniMockInvocationSRV.getMergedMetadati(requestBody.getIdDoc(), requestBody);
+				mergedMetadati = iniMockInvocationSRV.getMergedMetadati(requestBody.getIdDoc(), requestBody,
+						resolveEdsPublished(requestBody.getToken().getIss(), issuer));
 			}
 		}
 
@@ -367,7 +407,8 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 		return new GetMergedMetadatiResponseDTO(getLogTraceInfo(), mergedMetadati.getErrorMessage(),
 				mergedMetadati.getMarshallResponse(),
 				mergedMetadati.getDocumentType(), mergedMetadati.getAuthorInstitution(),
-				mergedMetadati.getAdministrativeRequest(),mockUar);
+				mergedMetadati.getAdministrativeRequest(),mockUar, mergedMetadati.getEdsPublished(),
+				mergedMetadati.getClassCode());
 	}
 
 	@Override
@@ -463,4 +504,34 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 	public IniAuditsDto getEventByWii(String workflowInstanceId, HttpServletRequest request) {
 		return auditIniSrv.findByWii(workflowInstanceId);
 	}
+	
+	@Override
+	public IniTraceResponseDTO updateOscuramentoCatena(final UpdateOscuramentoRequestDTO requestBody, HttpServletRequest request) {
+		log.debug("Metadata received: {}, calling ini update client...", JsonUtility.objectToJson(requestBody));
+		final LogTraceInfoDTO traceInfoDTO = getLogTraceInfo();
+
+		log.info(Constants.Logs.START_UPDATE_LOG, Constants.Logs.UPDATE, Constants.Logs.TRACE_ID_LOG, traceInfoDTO.getTraceID());
+
+		IniResponseDTO res = null;
+		IssuerETY issuer = null;
+		if (!iniCFG.isMockEnable()) {
+			res = iniInvocationSRV.updateOscuramentoByRequestBody(requestBody);
+		} else {
+			issuer = issuserSRV.findByIssuer(requestBody.getToken().getIss());
+			boolean mocked = true;
+			if (issuer != null) {
+				mocked = issuer.getMock();
+			}
+			if (!mocked) {
+				res = iniInvocationSRV.updateOscuramentoByRequestBody(requestBody);
+			} else {
+				res = iniMockInvocationSRV.updateOscuramentoByRequestBody(requestBody);
+			}
+		}
+
+		log.info(Constants.Logs.END_UPDATE_LOG, Constants.Logs.UPDATE, Constants.Logs.TRACE_ID_LOG, traceInfoDTO.getTraceID());
+		boolean mockUar = isMockUar(requestBody.getToken().getIss(), issuer);
+		return new IniTraceResponseDTO(getLogTraceInfo(), res.getEsito(), res.getMessage(),mockUar);
+	}
+
 }

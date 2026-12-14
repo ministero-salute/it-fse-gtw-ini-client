@@ -67,6 +67,7 @@ import org.opensaml.xml.signature.impl.X509DataBuilder;
 import org.opensaml.xml.util.XMLHelper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.w3c.dom.Element;
 
 import com.sun.xml.ws.api.message.Header;
@@ -88,6 +89,8 @@ import lombok.extern.slf4j.Slf4j;
 public class SamlHeaderBuilderUtility {
 	
 	private static final String GTW_ROLE = "GTW";
+    private static final String OSC_SUB_PLACEHOLDER = "-";
+    private static final String NULL_SUB_NAMEID_DEFAULT = " ";
 
 	@Autowired
 	private IniCFG iniCFG;
@@ -200,7 +203,23 @@ public class SamlHeaderBuilderUtility {
 			output.setIssueInstant(new DateTime());
 			output.setVersion(SAMLVersion.VERSION_20);
 			output.setIssuer(buildIssuer(tokenDTO.getPayload().getSubject_organization_id()));
-			output.setSubject(buildSubject(tokenDTO.getPayload().getSub().split("\\^")[0]));
+
+            boolean nullSubDefault = false;
+            if (!OSC_SUB_PLACEHOLDER.equals(tokenDTO.getPayload().getSub())) {
+                String nameIdValue;
+                if (tokenDTO.getPayload().getSub() == null) {
+                    log.debug("JWT sub is null: applying a single space as default NameID value");
+                    nameIdValue = NULL_SUB_NAMEID_DEFAULT;
+                    nullSubDefault = true;
+                } else {
+                    String rawSub = StringUtils.hasLength(tokenDTO.getPayload().getSub())
+                            ? tokenDTO.getPayload().getSub().split("\\^")[0]
+                            : "";
+                    nameIdValue = buildQualifiedSubject(rawSub);
+                }
+                output.setSubject(buildSubject(nameIdValue));
+            }
+
 			output.setConditions(buildConditions());
 			output.getAuthnStatements().add(buildAuthnStatement());
 			output.getAttributeStatements().add(buildAttributeStatement(tokenDTO, actionType));
@@ -209,6 +228,11 @@ public class SamlHeaderBuilderUtility {
 			output.setSignature(sign);
 
 			Configuration.getMarshallerFactory().getMarshaller(output).marshall(output);
+			if (nullSubDefault) {
+				// OpenSAML normalizes a whitespace-only value to null (empty <NameID/>): the space is set on the DOM,
+				// after marshalling and before signing, so that it is also covered by the signature digest.
+				output.getSubject().getNameID().getDOM().setTextContent(NULL_SUB_NAMEID_DEFAULT);
+			}
 			Signer.signObject(sign);
 
 		} catch (Exception ex) {
@@ -271,27 +295,44 @@ public class SamlHeaderBuilderUtility {
 
 	/**
 	 * Build subject
-	 * @param sub
+	 * @param nameIdValue final value of the NameID
 	 * @return
 	 */
-	private Subject buildSubject(final String sub) {
+	private Subject buildSubject(final String nameIdValue) {
 		SubjectBuilder subjectBuilder = new SubjectBuilder();
 		Subject subject = subjectBuilder.buildObject();
-		subject.setNameID(buildNameID(sub));
+		subject.setNameID(buildNameID(nameIdValue));
 		return subject;
 	}
 
+
 	/**
 	 * Build name id
+	 * @param nameIdValue final value of the NameID
+	 * @return
+	 */
+	private NameID buildNameID(final String nameIdValue) {
+		NameIDBuilder nameIdBuilder = new NameIDBuilder();
+		NameID nameId = nameIdBuilder.buildObject();
+		nameId.setValue(nameIdValue);
+
+		return nameId;
+	}
+
+	/**
+	 * Restituisce il subject nel formato atteso da INI (CX: <id>^^^&<OID>&ISO).
+	 * Se il token porta gia' la propria qualificazione (es. Partita IVA con OID
+	 * 2.16.840.1.113883.2.9.6.3.2) la si preserva, coerentemente con la validazione
+	 * del dispatcher (JwtSRV.isValidOid), che ammette OID diversi dal MEF.
+	 * Se il sub e' nudo, si decora con l'OID MEF come da comportamento storico.
 	 * @param sub
 	 * @return
 	 */
-	private NameID buildNameID(final String sub) {
-		NameIDBuilder nameIdBuilder = new NameIDBuilder();
-		NameID nameId = nameIdBuilder.buildObject();
-		nameId.setValue(sub + Constants.IniClientConstants.GENERIC_SUBJECT_SSN_OID);
-
-		return nameId;
+	private String buildQualifiedSubject(final String sub) {
+		if (StringUtility.isNullOrEmpty(sub)) {
+			return "";
+		}
+		return sub.contains("^") ? sub : sub + Constants.IniClientConstants.GENERIC_SUBJECT_SSN_OID;
 	}
 
 	/**
@@ -373,7 +414,7 @@ public class SamlHeaderBuilderUtility {
 					ActionEnumType.READ_REFERENCE.equals(actionEnumType); 
 			boolean useSubjectAsAuthor = tokenDTO.getPayload().isUse_subject_as_author();
 
-			String subjectId = !StringUtility.isNullOrEmpty(payloadTokenJwt.getSub()) ? payloadTokenJwt.getSub().split("\\^")[0] + Constants.IniClientConstants.GENERIC_SUBJECT_SSN_OID : "";
+			String subjectId = buildQualifiedSubject(payloadTokenJwt.getSub());
 
 			if (isReadAction) {
 			    if (useSubjectAsAuthor) {
@@ -382,7 +423,10 @@ public class SamlHeaderBuilderUtility {
 			    out.add(buildAttribute("urn:oasis:names:tc:xacml:2.0:subject:role", GTW_ROLE));
 			} else {
 			    out.add(buildAttribute("urn:oasis:names:tc:xacml:2.0:subject:role", payloadTokenJwt.getSubject_role()));
-			    out.add(buildAttribute("urn:oasis:names:tc:xacml:1.0:subject:subject-id", subjectId));
+
+                if (!OSC_SUB_PLACEHOLDER.equals(tokenDTO.getPayload().getSub())) {
+                    out.add(buildAttribute("urn:oasis:names:tc:xacml:1.0:subject:subject-id", subjectId));
+                }
 			}
 
 			out.add(buildAttribute("urn:oasis:names:tc:xspa:1.0:resource:hl7:type", payloadTokenJwt.getResource_hl7_type()));

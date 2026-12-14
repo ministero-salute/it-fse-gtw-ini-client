@@ -12,6 +12,7 @@
 package it.finanze.sanita.fse2.ms.iniclient.service;
 
 import it.finanze.sanita.fse2.ms.iniclient.dto.*;
+import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetDocumentMetadataResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetReferenceResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.enums.ProcessorOperationEnum;
 import oasis.names.tc.ebxml_regrep.xsd.lcm._3.SubmitObjectsRequest;
@@ -19,7 +20,7 @@ import oasis.names.tc.ebxml_regrep.xsd.query._3.AdhocQueryResponse;
 
 public interface IIniInvocationMockedSRV {
 
-	IniResponseDTO publishOrReplaceOnIni(String workflowInstanceId, ProcessorOperationEnum operation);
+	IniResponseDTO publishOrReplaceOnIni(String workflowInstanceId, ProcessorOperationEnum operation, String edsPublished);
 	
 	IniResponseDTO deleteByDocumentId(DeleteRequestDTO deleteRequestDTO);
 
@@ -29,5 +30,31 @@ public interface IIniInvocationMockedSRV {
 
     GetReferenceResponseDTO getReference(String oid, JWTTokenDTO tokenDTO);
 
-	GetMergedMetadatiDTO getMergedMetadati(String oidToUpdate,MergedMetadatiRequestDTO updateRequestDTO);
+	/**
+	 * Versione mock di getMergedMetadati.
+	 *
+	 * @param edsPublished valore dello slot urn:ita:fse:2025:EDSpublished che il flusso reale
+	 *                     avrebbe scritto su INI in fase di publish/replace per questo issuer
+	 *                     ("TRUE"/"FALSE"). Va calcolato dal chiamante con la stessa formula
+	 *                     usata per getDocumentMetadata, cos&igrave; che in regime di mock la
+	 *                     lettura dei metadati sia coerente con la scrittura.
+	 */
+	GetMergedMetadatiDTO getMergedMetadati(String oidToUpdate,MergedMetadatiRequestDTO updateRequestDTO, String edsPublished);
+
+	/**
+	 * Versione mock di getDocumentMetadata. Restituisce un DTO con campi placeholder.
+	 *
+	 * @param edsPublished valore dello slot urn:ita:fse:2025:EDSpublished che il flusso reale
+	 *                     avrebbe scritto su INI in fase di publish/replace per questo issuer
+	 *                     ("TRUE"/"FALSE"). Va calcolato dal chiamante con la stessa formula
+	 *                     usata in IniOperationCTL#create e #replace, cos&igrave; che in regime di
+	 *                     mock la lettura dei metadati sia coerente con la scrittura.
+	 */
+	GetDocumentMetadataResponseDTO getDocumentMetadata(String oid, JWTTokenDTO tokenDTO, String workflowInstanceId, String edsPublished);
+
+	/**
+	 * Versione mock di updateOscuramentoByRequestBody.
+	 * Restituisce un esito positivo con il warning R220 simulato.
+	 */
+	IniResponseDTO updateOscuramentoByRequestBody(UpdateOscuramentoRequestDTO updateRequestDTO);
 }

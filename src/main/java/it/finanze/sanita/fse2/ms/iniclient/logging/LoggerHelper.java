@@ -145,6 +145,11 @@ public class LoggerHelper {
 	
 	public void info(String log_type, String workflowInstanceId,String message, ILogEnum operation, Date startDateOperation, String documentType, String subjectFiscalCode, JWTPayloadDTO payloadDTO,
 			List<String> administrativeRequest, String authorInstitution) {
+		info(log_type, workflowInstanceId, message, operation, startDateOperation, documentType, subjectFiscalCode, payloadDTO, administrativeRequest, authorInstitution, null);
+	}
+
+	public void info(String log_type, String workflowInstanceId,String message, ILogEnum operation, Date startDateOperation, String documentType, String subjectFiscalCode, JWTPayloadDTO payloadDTO,
+			List<String> administrativeRequest, String authorInstitution, String idDocumento) {
 		
 		if((LOG_TYPE_CONTROL.equals(log_type) && configSRV.isControlLogPersistenceEnable()) ||
 				(LOG_TYPE_KPI.equals(log_type) && configSRV.isKpiLogPersistenceEnable())) {
@@ -164,6 +169,7 @@ public class LoggerHelper {
 					op_application_version(payloadDTO.getSubject_application_version()).
 					log_type(log_type).
 					workflow_instance_id(workflowInstanceId).
+					idDocumento(idDocumento).
 					build();
 			
 			if(administrativeRequest!=null && !administrativeRequest.isEmpty()) {
@@ -241,6 +247,11 @@ public class LoggerHelper {
 	
 	public void error(String log_type, String workflowInstanceId,String message, ILogEnum operation, Date startDateOperation, ILogEnum error, 
 			String documentType, String subjectFiscalCode, JWTPayloadDTO jwtPayloadDTO, List<String> administrativeRequest, String authorInstitution) {
+		error(log_type, workflowInstanceId, message, operation, startDateOperation, error, documentType, subjectFiscalCode, jwtPayloadDTO, administrativeRequest, authorInstitution, null);
+	}
+
+	public void error(String log_type, String workflowInstanceId,String message, ILogEnum operation, Date startDateOperation, ILogEnum error, 
+			String documentType, String subjectFiscalCode, JWTPayloadDTO jwtPayloadDTO, List<String> administrativeRequest, String authorInstitution, String idDocumento) {
 		if((LOG_TYPE_CONTROL.equals(log_type) && configSRV.isControlLogPersistenceEnable()) ||
 				(LOG_TYPE_KPI.equals(log_type) && configSRV.isKpiLogPersistenceEnable())) {
 			LogDTO logDTO = LogDTO.builder().
@@ -263,6 +274,7 @@ public class LoggerHelper {
 					workflow_instance_id(workflowInstanceId).
 					administrative_request(administrativeRequest).
 					author_institution(authorInstitution).
+					idDocumento(idDocumento).
 					build();
 
 			if(administrativeRequest!=null && !administrativeRequest.isEmpty()) {

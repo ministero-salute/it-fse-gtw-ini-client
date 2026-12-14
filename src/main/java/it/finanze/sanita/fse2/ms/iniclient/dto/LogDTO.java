@@ -61,5 +61,7 @@ public class LogDTO {
 	private List<String> administrative_request;
 	
 	private String author_institution;
+
+	private String idDocumento;
 	
 }

@@ -44,9 +44,14 @@ import javax.net.ssl.SSLContext;
 import javax.xml.bind.JAXBContext;
 import javax.xml.bind.Unmarshaller;
 import javax.xml.namespace.QName;
+import javax.xml.soap.MessageFactory;
+import javax.xml.soap.SOAPConstants;
+import javax.xml.soap.SOAPMessage;
 import javax.xml.soap.SOAPPart;
 import javax.xml.ws.BindingProvider;
+import javax.xml.ws.Dispatch;
 import javax.xml.ws.Holder;
+import javax.xml.ws.Service;
 import javax.xml.ws.handler.Handler;
 import javax.xml.ws.handler.MessageContext;
 
@@ -76,6 +81,7 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.JWTTokenDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.SubmissionSetEntryDTO;
 import it.finanze.sanita.fse2.ms.iniclient.enums.ActionEnumType;
 import it.finanze.sanita.fse2.ms.iniclient.enums.SearchTypeEnum;
+import it.finanze.sanita.fse2.ms.iniclient.exceptions.DocumentReferenceNotFoundException;
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.BusinessException;
 import it.finanze.sanita.fse2.ms.iniclient.service.IConfigSRV;
 import it.finanze.sanita.fse2.ms.iniclient.service.ISecuritySRV;
@@ -93,32 +99,17 @@ import oasis.names.tc.ebxml_regrep.xsd.query._3.AdhocQueryRequest;
 import oasis.names.tc.ebxml_regrep.xsd.query._3.AdhocQueryResponse;
 import oasis.names.tc.ebxml_regrep.xsd.rs._3.RegistryError;
 import oasis.names.tc.ebxml_regrep.xsd.rs._3.RegistryResponseType;
-import java.util.List;
 
-import javax.xml.bind.JAXBContext;
-import javax.xml.bind.Unmarshaller;
-import javax.xml.namespace.QName;
-import javax.xml.soap.MessageFactory;
-import javax.xml.soap.SOAPConstants;
-import javax.xml.soap.SOAPMessage;
-import javax.xml.soap.SOAPPart;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.ws.BindingProvider;
-import javax.xml.ws.Dispatch;
-import javax.xml.ws.Service;
-
-import oasis.names.tc.ebxml_regrep.xsd.rs._3.RegistryResponseType;
 /**
  * Production implemention of Ini Client.
  */
-
-
-
 @Slf4j
 @Component
 public class IniClient implements IIniClient {
 
-    private final XPathUtility XPathUtility;
+	private static final String NO_RESULTS_FROM_QUERY = "No results from the query";
+
+	private static final String ERROR_CODE_QND1 = "QND1";
 
     private final IniCFG iniCFG;
     private final SamlHeaderBuilderUtility samlHeaderBuilderUtility;
@@ -136,7 +127,7 @@ public class IniClient implements IIniClient {
             IConfigSRV configSRV,
             GovwayCfg govwayCfg,
             XPathUtility xPathUtility,
-            ShieldAssertionEngine shieldAssertionEngine, XPathUtility XPathUtility) {
+            ShieldAssertionEngine shieldAssertionEngine) {
 
         this.iniCFG = iniCFG;
         this.samlHeaderBuilderUtility = samlHeaderBuilderUtility;
@@ -145,7 +136,6 @@ public class IniClient implements IIniClient {
         this.configSRV = configSRV;
         this.govwayCfg = govwayCfg;
         this.shieldAssertionEngine = shieldAssertionEngine;
-        this.XPathUtility = XPathUtility;
     }
     
 	private SSLContext sslContext;
@@ -172,7 +162,7 @@ public class IniClient implements IIniClient {
 		}
 	}
  
-	private <T> T configureRequestPort(T port, String endpoint) {
+	private <T> T configureRequestPort(T port, String endpoint, boolean enableIti42Shield) {
 		BindingProvider provider = (BindingProvider) port;
 		if (!StringUtility.isNullOrEmpty(endpoint)) {
 			provider.getRequestContext().put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpoint);
@@ -182,7 +172,10 @@ public class IniClient implements IIniClient {
 		}
 		List<Handler> handlerChain = provider.getBinding().getHandlerChain();
 		handlerChain.add(new SOAPLoggingHandler(auditIniSrv, configSRV));
-		handlerChain.add(new SAMLShieldHandler(shieldAssertionEngine));
+		handlerChain.add(new SOAPFaultLoggingHandler(auditIniSrv, configSRV));
+		if (enableIti42Shield) {
+			handlerChain.add(new SAMLShieldHandler(shieldAssertionEngine));
+		}
 		provider.getBinding().setHandlerChain(handlerChain);
 		return port;
 	}
@@ -203,7 +196,7 @@ public class IniClient implements IIniClient {
 
 	        @Override
 	        public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
-	            ioe.printStackTrace();
+	            log.error("Proxy connection failed", ioe);
 	        }
 	    });
 	}
@@ -230,15 +223,17 @@ public class IniClient implements IIniClient {
 
 	@Override
 	public RegistryResponseType sendPublicationData(final DocumentEntryDTO documentEntryDTO, final SubmissionSetEntryDTO submissionSetEntryDTO, final JWTTokenDTO jwtTokenDTO,
-			String workflowInstanceId,Date startingDate) {
+			String workflowInstanceId, Date startingDate, String edsPublished) {
 		log.debug("Call to INI publication");
 		List<Header> headers = samlHeaderBuilderUtility.buildHeader(jwtTokenDTO, ActionEnumType.CREATE);
 		DocumentRegistryPortType documentRegistryPort = configureRequestPort(
-                new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService());
+                new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService(), true);
 		WSBindingProvider bp = (WSBindingProvider)documentRegistryPort;
 		bp.setOutboundHeaders(headers);
 		
-		SubmitObjectsRequest submitObjectsRequest = PublishReplaceBodyBuilderUtility.buildSubmitObjectRequest(documentEntryDTO, submissionSetEntryDTO, jwtTokenDTO.getPayload(), null);
+		SubmitObjectsRequest submitObjectsRequest = PublishReplaceBodyBuilderUtility.buildSubmitObjectRequest(
+				documentEntryDTO, submissionSetEntryDTO, jwtTokenDTO.getPayload(),
+				null, edsPublished);
 		
 		bp.getRequestContext().put(WII, workflowInstanceId);
 		bp.getRequestContext().put(EVENT_TYPE, INI_CREATE_SOAP);
@@ -274,7 +269,7 @@ public class IniClient implements IIniClient {
 		JWTTokenDTO deleteToken = new JWTTokenDTO(jwtPayloadDTO);
 		List<Header> headers = samlHeaderBuilderUtility.buildHeader(deleteToken, ActionEnumType.DELETE);
 
-		XDSDeletetWS deletePort = configureRequestPort(new XDSDeletetWSService().getXDSDeletetWSSPort(), iniCFG.getUrlWsdlDeletetService());
+		XDSDeletetWS deletePort = configureRequestPort(new XDSDeletetWSService().getXDSDeletetWSSPort(), iniCFG.getUrlWsdlDeletetService(), false);
 		WSBindingProvider bp = (WSBindingProvider)deletePort;
 		bp.setOutboundHeaders(headers);
 		bp.getRequestContext().put(WII, deleteRequestDto.getWorkflow_instance_id());
@@ -296,7 +291,7 @@ public class IniClient implements IIniClient {
 	public RegistryResponseType sendUpdateV2Data(SubmitObjectsRequest submitObjectsRequest, JWTTokenDTO jwtTokenDTO,String workflowInstanceId,Date startingDate) {
 		log.debug("Call to INI update ");
 		List<Header> headers = samlHeaderBuilderUtility.buildHeader(jwtTokenDTO, ActionEnumType.UPDATE_V2);
-		UpdateDocumentRegistryPortType updateDocumentRegistryPort = configureRequestPort(new UpdateDocumentRegistryService().getDocumentRegistryUpdateDocumentSetPortSoap12(), iniCFG.getUrlWsdlUpdateDocumentRegistryService());
+		UpdateDocumentRegistryPortType updateDocumentRegistryPort = configureRequestPort(new UpdateDocumentRegistryService().getDocumentRegistryUpdateDocumentSetPortSoap12(), iniCFG.getUrlWsdlUpdateDocumentRegistryService(), false);
 		WSBindingProvider bp = (WSBindingProvider)updateDocumentRegistryPort;
 		bp.setOutboundHeaders(headers);
 
@@ -316,7 +311,7 @@ public class IniClient implements IIniClient {
 	public RegistryResponseType sendUpdateData(SubmitObjectsRequest submitObjectsRequest, JWTTokenDTO jwtTokenDTO,String workflowInstanceId,Date startingDate) {
 		log.debug("Call to INI update ");
 		List<Header> headers = samlHeaderBuilderUtility.buildHeader(jwtTokenDTO, ActionEnumType.UPDATE);
-		DocumentRegistryPortType documentRegistryPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService());
+		DocumentRegistryPortType documentRegistryPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService(), true);
 		WSBindingProvider bp = (WSBindingProvider)documentRegistryPort;
 		bp.setOutboundHeaders(headers);
 
@@ -333,18 +328,20 @@ public class IniClient implements IIniClient {
 	
 	@Override
 	public RegistryResponseType sendReplaceData(final DocumentEntryDTO documentEntryDTO, final SubmissionSetEntryDTO submissionSetEntryDTO,
-			final JWTTokenDTO jwtTokenDTO, final String uuid,String workflowInstanceId,Date startingDate) {
+			final JWTTokenDTO jwtTokenDTO, final String uuid, String workflowInstanceId, Date startingDate,
+			String edsPublished) {
 		log.debug("Call to INI replace");
 
 		// Reconfigure token and build request
 		List<Header> headers = samlHeaderBuilderUtility.buildHeader(jwtTokenDTO, ActionEnumType.REPLACE);
-		DocumentRegistryPortType documentRegistryPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService());
+		DocumentRegistryPortType documentRegistryPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService(), true);
 		WSBindingProvider bp = (WSBindingProvider)documentRegistryPort;
 		bp.setOutboundHeaders(headers);
 		bp.getRequestContext().put(WII, workflowInstanceId);
 		bp.getRequestContext().put(EVENT_TYPE, INI_REPLACE_SOAP);
 		bp.getRequestContext().put(EVENT_DATE, startingDate);
-		SubmitObjectsRequest submitObjectsRequest = PublishReplaceBodyBuilderUtility.buildSubmitObjectRequest(documentEntryDTO, submissionSetEntryDTO, jwtTokenDTO.getPayload(), uuid);
+		SubmitObjectsRequest submitObjectsRequest = PublishReplaceBodyBuilderUtility.buildSubmitObjectRequest(documentEntryDTO, submissionSetEntryDTO, jwtTokenDTO.getPayload(), uuid,
+				edsPublished);
 
 		if(!StringUtility.isNullOrEmpty(govwayCfg.getGovwayUser()) && !StringUtility.isNullOrEmpty(govwayCfg.getGovwayPass())) {
 			Map<String, List<String>> h = getBasicAuthCredentials();
@@ -360,7 +357,7 @@ public class IniClient implements IIniClient {
 		log.debug("Call to INI get reference");
 
 		List<Header> headers = samlHeaderBuilderUtility.buildHeader(tokenDTO, ActionEnumType.READ_REFERENCE);
-		DocumentRegistryPortType documentRegistryPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService());
+		DocumentRegistryPortType documentRegistryPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService(), false);
 		WSBindingProvider bp = (WSBindingProvider)documentRegistryPort;
 		bp.setOutboundHeaders(headers);
 
@@ -395,7 +392,7 @@ public class IniClient implements IIniClient {
 		WSBindingProvider bp = null;
 		Object eventType = SearchTypeEnum.OBJECT_REF.getSearchKey().equals(tipoRicerca) ? INI_RIFERIMENTO_SOAP : INI_GET_METADATI_SOAP; 
 		if(ActionEnumType.READ_METADATA.equals(actionEnumType)) {
-			DocumentRegistryPortType documentRegistryPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService());
+			DocumentRegistryPortType documentRegistryPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlDocumentRegistryService(), false);
 			bp = (WSBindingProvider)documentRegistryPort;
 			bp.getRequestContext().put(WII, workflowInstanceId);
 			bp.getRequestContext().put(EVENT_TYPE, eventType);
@@ -409,7 +406,7 @@ public class IniClient implements IIniClient {
 			
 			response = documentRegistryPort.documentRegistryRegistryStoredQuery(adhocQueryRequest);	
 		} else {
-			DocumentRegistryPortType recuperoRiferimentoPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlRecuperoRiferimentoService());
+			DocumentRegistryPortType recuperoRiferimentoPort = configureRequestPort(new DocumentRegistryService().getDocumentRegistryPortSoap12(), iniCFG.getUrlWsdlRecuperoRiferimentoService(), false);
 			bp = (WSBindingProvider)recuperoRiferimentoPort;
 			bp.getRequestContext().put(WII, workflowInstanceId);
 			bp.getRequestContext().put(EVENT_TYPE, eventType);
@@ -427,11 +424,43 @@ public class IniClient implements IIniClient {
 		StringBuilder sb = new StringBuilder();
 		if (response.getRegistryErrorList() != null && !CollectionUtils.isEmpty(response.getRegistryErrorList().getRegistryError())) {
 			for(RegistryError error : response.getRegistryErrorList().getRegistryError()) {
+					if (NO_RESULTS_FROM_QUERY.equals(error.getCodeContext()) || ERROR_CODE_QND1.equals(error.getErrorCode())) {
+						log.warn("INI get reference metadata: document not found for uuid {}", uuid);
+						throw new DocumentReferenceNotFoundException();
+					}
 					sb.append("ERROR_CODE: "+error.getErrorCode() + " ERROR_CONTEXT: " + error.getCodeContext());
 			}
 			throw new BusinessException(sb.toString());
 		}
 		return response;
+	}
+
+	@Override
+	public RegistryResponseType sendOscuramentoData(final DocumentEntryDTO documentEntryDTO, final SubmissionSetEntryDTO submissionSetEntryDTO, final JWTTokenDTO jwtTokenDTO,
+			String workflowInstanceId, Date startingDate, String lid, String uniqueId) {
+		
+		SubmitObjectsRequest submitObjectsRequest = PublishReplaceBodyBuilderUtility.buildSubmitObjectRequestOscuramento(documentEntryDTO, jwtTokenDTO.getPayload(), null, lid,
+				uniqueId);
+		
+		log.debug("Call to INI update oscuramento");
+		List<Header> headers = samlHeaderBuilderUtility.buildHeader(jwtTokenDTO, ActionEnumType.UPDATE_V2);
+
+		UpdateDocumentRegistryPortType requestPort = configureRequestPort(
+				new UpdateDocumentRegistryService().getDocumentRegistryUpdateDocumentSetPortSoap12(),
+                iniCFG.getUrlWsdlUpdateDocumentRegistryService(), false);
+
+		WSBindingProvider bp = (WSBindingProvider)requestPort;
+		bp.setOutboundHeaders(headers);
+
+		bp.getRequestContext().put(WII, workflowInstanceId);
+		bp.getRequestContext().put(EVENT_TYPE, INI_UPDATE_SOAP);
+		bp.getRequestContext().put(EVENT_DATE, startingDate);
+		
+		if(!StringUtility.isNullOrEmpty(govwayCfg.getGovwayUser()) && !StringUtility.isNullOrEmpty(govwayCfg.getGovwayPass())) {
+			Map<String, List<String>> h = getBasicAuthCredentials();
+		    bp.getRequestContext().put(MessageContext.HTTP_REQUEST_HEADERS, h);	
+		}
+		return requestPort.documentRegistryUpdateDocumentSet(submitObjectsRequest);
 	}
 
 	@Override
@@ -474,6 +503,11 @@ public class IniClient implements IIniClient {
 	                        auditIniSrv,
 	                        configSRV));
 
+		    handlerChain.add(
+                    new SOAPFaultLoggingHandler(
+                            auditIniSrv,
+                            configSRV));
+
 	        handlerChain.add(
 	                new SAMLShieldHandler(
 	                        shieldAssertionEngine));
@@ -513,5 +547,4 @@ public class IniClient implements IIniClient {
 	                e);
 	    }
 	}
-	
 }

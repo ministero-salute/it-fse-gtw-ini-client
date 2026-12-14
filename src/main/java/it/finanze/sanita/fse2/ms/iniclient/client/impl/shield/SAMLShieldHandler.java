@@ -21,7 +21,6 @@ import javax.xml.ws.handler.soap.SOAPHandler;
 import javax.xml.ws.handler.soap.SOAPMessageContext;
 
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldAssertionEngine;
-import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.XPathUtility;
 import lombok.extern.slf4j.Slf4j;
 
 /*

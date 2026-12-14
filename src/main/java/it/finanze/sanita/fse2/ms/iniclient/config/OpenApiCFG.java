@@ -13,16 +13,30 @@ package it.finanze.sanita.fse2.ms.iniclient.config;
 
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.bind.annotation.RequestParam;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.models.info.Contact;
+import io.swagger.v3.oas.models.media.ArraySchema;
+import io.swagger.v3.oas.models.media.BooleanSchema;
+import io.swagger.v3.oas.models.media.Encoding;
+import io.swagger.v3.oas.models.media.IntegerSchema;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.servers.Server;
+import it.finanze.sanita.fse2.ms.iniclient.controller.impl.Iti42GuidedInjector;
+import it.finanze.sanita.fse2.ms.iniclient.enums.guided.GuidedChoices;
 
 /**
  * OpenAPI configuration class
@@ -48,38 +62,35 @@ public class OpenApiCFG {
             }
             if (form == null) return;
 
-            var method = java.util.Arrays.stream(
-                    it.finanze.sanita.fse2.ms.iniclient.controller.impl.Iti42GuidedInjector.class.getDeclaredMethods())
+            var method = Arrays.stream(Iti42GuidedInjector.class.getDeclaredMethods())
                     .filter(candidate -> candidate.getName().equals("publish")).findFirst().orElseThrow();
             for (var field : method.getParameters()) {
-                var request = field.getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
-                var documentation = field.getAnnotation(io.swagger.v3.oas.annotations.Parameter.class);
+                var request = field.getAnnotation(RequestParam.class);
+                var documentation = field.getAnnotation(Parameter.class);
                 if (request == null || documentation == null) continue;
                 String name = request.name().isEmpty() ? field.getName() : request.name();
-                boolean list = java.util.List.class.isAssignableFrom(field.getType());
+                boolean list = List.class.isAssignableFrom(field.getType());
                 boolean optional = !request.required();
                 var property = form.getProperties() == null ? null
-                        : (io.swagger.v3.oas.models.media.Schema<?>) form.getProperties().get(name);
+                        : (Schema<?>) form.getProperties().get(name);
                 if (property == null) {
-                    if (list) property = new io.swagger.v3.oas.models.media.ArraySchema()
-                            .items(new io.swagger.v3.oas.models.media.StringSchema());
+                    if (list) property = new ArraySchema().items(new StringSchema());
                     else if (field.getType() == Boolean.class || field.getType() == boolean.class)
-                        property = new io.swagger.v3.oas.models.media.BooleanSchema();
+                        property = new BooleanSchema();
                     else if (field.getType() == Long.class)
-                        property = new io.swagger.v3.oas.models.media.IntegerSchema().format("int64");
-                    else property = new io.swagger.v3.oas.models.media.StringSchema();
+                        property = new IntegerSchema().format("int64");
+                    else property = new StringSchema();
                     form.addProperty(name, property);
                 }
                 Object example;
                 try {
-                    if (optional) example = list ? java.util.List.of() : "";
-                    else if (list) example = new com.fasterxml.jackson.databind.ObjectMapper()
-                            .readValue(documentation.example(), java.util.List.class);
+                    if (optional) example = list ? List.of() : "";
+                    else if (list) example = new ObjectMapper().readValue(documentation.example(), List.class);
                     else if (field.getType() == Boolean.class || field.getType() == boolean.class)
                         example = Boolean.valueOf(documentation.example());
                     else if (field.getType() == Long.class) example = Long.valueOf(documentation.example());
                     else example = documentation.example();
-                } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+                } catch (JsonProcessingException exception) {
                     throw new IllegalStateException("Invalid guided documentation example: " + name, exception);
                 }
                 property.setDescription(documentation.description() + (optional
@@ -88,14 +99,13 @@ public class OpenApiCFG {
                 // Swagger UI form controls use schema defaults, not always schema examples.
                 // These are editable UI prefills only: @RequestParam has no business-data default.
                 setDocumentationDefault(property, example);
-                var allowed = it.finanze.sanita.fse2.ms.iniclient.enums.guided.GuidedChoices.allowed(name);
+                var allowed = GuidedChoices.allowed(name);
                 if (!allowed.isEmpty()) {
-                    var selection = new io.swagger.v3.oas.models.media.StringSchema();
+                    var selection = new StringSchema();
                     selection.setEnum(allowed);
                     if (list) {
                         property.setItems(selection);
-                        media.addEncoding(name, new io.swagger.v3.oas.models.media.Encoding()
-                                .style(io.swagger.v3.oas.models.media.Encoding.StyleEnum.FORM).explode(true));
+                        media.addEncoding(name, new Encoding().style(Encoding.StyleEnum.FORM).explode(true));
                     } else {
                         setDocumentationEnum(property, allowed);
                     }
@@ -105,12 +115,12 @@ public class OpenApiCFG {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void setDocumentationDefault(io.swagger.v3.oas.models.media.Schema schema, Object value) {
+    private static void setDocumentationDefault(Schema schema, Object value) {
         schema.setDefault(value);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void setDocumentationEnum(io.swagger.v3.oas.models.media.Schema schema, List<String> values) {
+    private static void setDocumentationEnum(Schema schema, List<String> values) {
         schema.setEnum(values);
     }
 
@@ -121,12 +131,12 @@ public class OpenApiCFG {
             var path = openApi.getPaths().get("/internal/iti-42/guided");
             if (path == null || path.getPost() == null || path.getPost().getParameters() == null) return;
             for (var parameter : path.getPost().getParameters()) {
-                var allowed = it.finanze.sanita.fse2.ms.iniclient.enums.guided.GuidedChoices.allowed(parameter.getName());
+                var allowed = GuidedChoices.allowed(parameter.getName());
                 if (allowed.isEmpty()) continue;
-                var selection = new io.swagger.v3.oas.models.media.StringSchema();
+                var selection = new StringSchema();
                 selection.setEnum(allowed);
-                if (java.util.Set.of("eventCodes", "administrativeRequests").contains(parameter.getName())) {
-                    parameter.setSchema(new io.swagger.v3.oas.models.media.ArraySchema().items(selection));
+                if (Set.of("eventCodes", "administrativeRequests").contains(parameter.getName())) {
+                    parameter.setSchema(new ArraySchema().items(selection));
                     parameter.setExplode(true);
                 } else {
                     parameter.setSchema(selection);
@@ -144,10 +154,9 @@ public class OpenApiCFG {
             // Explicit model examples suppress Swagger UI's generated "string" placeholder.
             // Keep the useful nonempty examples in the descriptions, not prefilled controls.
             for (var parameter : path.getPost().getParameters()) {
-                if (!java.util.Set.of("title", "serviceStartTime", "serviceStopTime", "submissionTime", "conservazioneANorma",
-                        "descriptions", "referenceIds").contains(parameter.getName())) continue;
-                Object empty = parameter.getSchema() instanceof io.swagger.v3.oas.models.media.ArraySchema
-                        ? java.util.List.of() : "";
+                if (!Set.of("title", "serviceStartTime", "serviceStopTime", "submissionTime", "conservazioneANorma",
+                        "descriptions", "referenceIds", "eventCodes").contains(parameter.getName())) continue;
+                Object empty = parameter.getSchema() instanceof ArraySchema ? List.of() : "";
                 parameter.setDescription(parameter.getDescription() + " Esempio di formato: "
                         + parameter.getExample() + ". Predefinito vuoto: nessun valore SOAP.");
                 parameter.setExample(empty);

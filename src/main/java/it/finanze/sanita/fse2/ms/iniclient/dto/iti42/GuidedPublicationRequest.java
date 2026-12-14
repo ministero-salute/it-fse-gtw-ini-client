@@ -103,7 +103,7 @@ public record GuidedPublicationRequest(
         @Schema(description = "Codice LOINC e nome del tipo documento.",
                 example = "{\"nodeRepresentation\":\"11502-2\",\"rim:Name\":\"Referto di laboratorio\"}") Code typeCode,
         @JsonProperty("XDSDocumentEntry.eventCodeList")
-        @Schema(description = "Codice e nome espliciti per ogni classificazione evento; nessun lookup da enum. "
+        @Schema(description = "Classificazioni evento opzionali: codice e nome espliciti; nessun lookup da enum. "
                 + "Esempio illustrativo, da adattare al documento.",
                 example = "[{\"nodeRepresentation\":\"J07AC\",\"rim:Name\":\"Anthrax vaccines\"}]") List<Code> eventCodes,
         @JsonProperty("XDSDocumentEntry.author.authorPerson")

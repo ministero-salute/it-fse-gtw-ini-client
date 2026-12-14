@@ -14,7 +14,10 @@ package it.finanze.sanita.fse2.ms.iniclient.utility.common;
 import static it.finanze.sanita.fse2.ms.iniclient.utility.common.SamlBodyBuilderCommonUtility.buildSlotObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import javax.xml.bind.JAXBElement;
@@ -29,11 +32,15 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.DocumentEntryDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.DocumentTreeDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.JWTPayloadDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.SubmissionSetEntryDTO;
+import it.finanze.sanita.fse2.ms.iniclient.enums.ClassificationEnum;
 import it.finanze.sanita.fse2.ms.iniclient.enums.DocumentTypeEnum;
+import it.finanze.sanita.fse2.ms.iniclient.enums.ExternalIdentifierEnum;
 import it.finanze.sanita.fse2.ms.iniclient.utility.JsonUtility;
 import lombok.extern.slf4j.Slf4j;
+import oasis.names.tc.ebxml_regrep.xsd.lcm._3.SubmitObjectsRequest;
 import oasis.names.tc.ebxml_regrep.xsd.query._3.AdhocQueryResponse;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.ClassificationType;
+import oasis.names.tc.ebxml_regrep.xsd.rim._3.ExternalIdentifierType;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.ExtrinsicObjectType;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.IdentifiableType;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.LocalizedStringType;
@@ -160,6 +167,35 @@ public class CommonUtility {
     }
 
     /**
+     * Estrae l'identificativo documento (XDSDocumentEntry.uniqueId) dall'ExtrinsicObject della richiesta di update.
+     * Usato solo per la tracciatura: restituisce null se il dato non è presente, senza sollevare eccezioni.
+     * @param request richiesta di update già deserializzata da marshallData
+     * @return idDoc oppure null
+     */
+    public static String extractUniqueIdFromSubmitObjectsRequest(SubmitObjectsRequest request) {
+        try {
+            if (request == null || request.getRegistryObjectList() == null) {
+                return null;
+            }
+            return request.getRegistryObjectList().getIdentifiable().stream()
+                    .filter(Objects::nonNull)
+                    .map(JAXBElement::getValue)
+                    .filter(ExtrinsicObjectType.class::isInstance)
+                    .map(ExtrinsicObjectType.class::cast)
+                    .flatMap(extrinsicObject -> extrinsicObject.getExternalIdentifier().stream())
+                    .filter(Objects::nonNull)
+                    .filter(externalIdentifier -> ExternalIdentifierEnum.UnIQUE_ID.getClassificationScheme().equals(externalIdentifier.getIdentificationScheme()))
+                    .map(ExternalIdentifierType::getValue)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        } catch (Exception e) {
+            log.warn("Impossibile estrarre uniqueId dalla richiesta di update per il log", e);
+            return null;
+        }
+    }
+
+    /**
      * Extract document type from query response
      * @param queryResponse
      * @return
@@ -186,6 +222,98 @@ public class CommonUtility {
         }
         return Constants.IniClientConstants.MISSING_DOC_TYPE_PLACEHOLDER;
     }
+
+    /**
+     * Extract the resource_hl7_type value (typeCode nodeRepresentation + coding scheme OID) from the query response,
+     * formatted as expected by the SAML "resource:hl7:type" attribute, e.g. "('34105-7^^2.16.840.1.113883.6.1')"
+     * @param queryResponse
+     * @return the formatted resource_hl7_type value, or null if the typeCode classification is not present
+     */
+    public static String extractResourceHl7TypeFromQueryResponse(AdhocQueryResponse queryResponse) {
+        if (checkMetadata(queryResponse)) {
+            List<JAXBElement<? extends IdentifiableType>> identifiableList = new ArrayList<>(queryResponse.getRegistryObjectList().getIdentifiable());
+            Optional<JAXBElement<? extends IdentifiableType>> optExtrinsicObject = identifiableList.stream()
+                    .filter(e -> e.getValue() instanceof ExtrinsicObjectType)
+                    .findFirst();
+            if (optExtrinsicObject.isPresent()) {
+                ExtrinsicObjectType extrinsicObject = (ExtrinsicObjectType) optExtrinsicObject.get().getValue();
+                List<ClassificationType> classificationObjectList = extrinsicObject.getClassification();
+                Optional<ClassificationType> optTypeCodeClassificationObject = classificationObjectList
+                        .stream()
+                        .filter(classificationType -> classificationType.getClassificationScheme().equals(ClassificationEnum.TYPE_CODE.getClassificationScheme()))
+                        .findFirst();
+                if (optTypeCodeClassificationObject.isPresent()) {
+                    String nodeRepresentation = optTypeCodeClassificationObject.get().getNodeRepresentation();
+                    if (nodeRepresentation != null) {
+                        return "('" + nodeRepresentation + "^^" + ClassificationEnum.TYPE_CODE.getCodingScheme() + "')";
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Extract the ClassCode value (nodeRepresentation of the ClassCode classification) from the query response.
+     * <p>XDSDocumentEntry.classCode e' un codice mnemonico breve conforme al value set dell'Affinity Domain
+     * (es. "LDO", "REF", "PRE" - vedi {@code TipoDocAltoLivEnum}), NON un codice LOINC: non va confuso con
+     * il TypeCode (restituito da {@link #extractResourceHl7TypeFromQueryResponse(AdhocQueryResponse)}).
+     * Da usare per rivalorizzare la Classification ClassCode nelle richieste di update verso INI (es.
+     * oscuramento a catena).
+     * @param queryResponse
+     * @return il nodeRepresentation della classification ClassCode, o null se non presente
+     */
+    public static String extractClassCodeFromQueryResponse(AdhocQueryResponse queryResponse) {
+        if (checkMetadata(queryResponse)) {
+            List<JAXBElement<? extends IdentifiableType>> identifiableList = new ArrayList<>(queryResponse.getRegistryObjectList().getIdentifiable());
+            Optional<JAXBElement<? extends IdentifiableType>> optExtrinsicObject = identifiableList.stream()
+                    .filter(e -> e.getValue() instanceof ExtrinsicObjectType)
+                    .findFirst();
+            if (optExtrinsicObject.isPresent()) {
+                ExtrinsicObjectType extrinsicObject = (ExtrinsicObjectType) optExtrinsicObject.get().getValue();
+                List<ClassificationType> classificationObjectList = extrinsicObject.getClassification();
+                Optional<ClassificationType> optClassCodeClassificationObject = classificationObjectList
+                        .stream()
+                        .filter(classificationType -> classificationType.getClassificationScheme().equals(ClassificationEnum.CLASS_CODE.getClassificationScheme()))
+                        .findFirst();
+                if (optClassCodeClassificationObject.isPresent()) {
+                    return optClassCodeClassificationObject.get().getNodeRepresentation();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Extract document type from query response
+     * @param queryResponse
+     * @return
+     */
+    public static String extractEdsPublishedFromQueryResponse(AdhocQueryResponse queryResponse) {
+        if (checkMetadata(queryResponse)) {
+            List<JAXBElement<? extends IdentifiableType>> identifiableList = new ArrayList<>(queryResponse.getRegistryObjectList().getIdentifiable());
+            
+            Optional<JAXBElement<? extends IdentifiableType>> optExtrinsicObject = identifiableList.stream()
+                    .filter(e -> e.getValue() instanceof ExtrinsicObjectType)
+                    .findFirst();
+                    
+            if (optExtrinsicObject.isPresent()) {
+                ExtrinsicObjectType extrinsicObject = (ExtrinsicObjectType) optExtrinsicObject.get().getValue();
+                
+                Optional<SlotType1> edsPublishedSlot = extrinsicObject.getSlot().stream()
+                        .filter(slot -> slot != null && "urn:ita:fse:2025:EDSpublished".equals(slot.getName()))
+                        .findFirst();
+                        
+                if (edsPublishedSlot.isPresent() && edsPublishedSlot.get().getValueList() != null) {
+                    List<String> values = edsPublishedSlot.get().getValueList().getValue();
+                    if (values != null && !values.isEmpty()) {
+                        return values.get(0); 
+                    }
+                }
+            }
+        }
+        return "";
+    }
     
     
     /**
@@ -210,8 +338,11 @@ public class CommonUtility {
                     Optional<SlotType1> authorInstitutionSlot = authorSlots.stream()
                             .filter(slot -> slot.getName().equals("authorInstitution"))
                             .findFirst();
-                    if(authorInstitutionSlot.isPresent()) {
-                    	return authorInstitutionSlot.get().getValueList().getValue().get(0);
+                    if (authorInstitutionSlot.isPresent()) {
+                        List<String> values = authorInstitutionSlot.get().getValueList().getValue();
+                        if (!CollectionUtils.isEmpty(values)) {
+                            return values.get(0);
+                        }
                     }
                 }
             }
@@ -244,6 +375,62 @@ public class CommonUtility {
         return new ArrayList<>();
     }
     
+	   /**
+	    * Restituisce il valore grezzo dello slot urn:ita:fse:2025:EDSpublished
+	    * dal primo ExtrinsicObject nella risposta ITI-18 LeafClass.
+	    * Ritorna "TRUE" se il documento fu pubblicato su EDS reale,
+	    * "FALSE" se pubblicato in regime mock, null se lo slot è assente
+	    * (documento pre-feature o risposta non contiene ExtrinsicObject).
+	    */
+	   public static String extractEdsPublishedSlotValue(AdhocQueryResponse queryResponse) {
+	       if (checkMetadata(queryResponse)) {
+	           List<JAXBElement<? extends IdentifiableType>> identifiableList = new ArrayList<>(queryResponse.getRegistryObjectList().getIdentifiable());
+	           Optional<JAXBElement<? extends IdentifiableType>> optExtrinsicObject = identifiableList.stream()
+	                   .filter(e -> e.getValue() instanceof ExtrinsicObjectType)
+	                   .findFirst();
+	           if (optExtrinsicObject.isPresent()) {
+	               ExtrinsicObjectType extrinsicObject = (ExtrinsicObjectType) optExtrinsicObject.get().getValue();
+	               Optional<SlotType1> edsPublishedSlot = extrinsicObject.getSlot().stream()
+	                       .filter(slot -> "urn:ita:fse:2025:EDSpublished".equals(slot.getName()))
+	                       .findFirst();
+	               if (edsPublishedSlot.isPresent()) {
+	                   List<String> values = edsPublishedSlot.get().getValueList().getValue();
+	                   if (!CollectionUtils.isEmpty(values)) {
+	                       return values.get(0);
+	                   }
+	               }
+	           }
+	       }
+	       return null;
+	   }
+
+	/**
+	 * Builds a map of slot name → first slot value for all slots of the first ExtrinsicObject
+	 * found in the query response. Useful for surfacing all remaining metadata fields to callers
+	 * (e.g. "creationTime", "repositoryUniqueId", "languageCode", …).
+	 *
+	 * @param queryResponse the ITI-18 response
+	 * @return ordered map slot-name → first-value; empty map if no ExtrinsicObject is present
+	 */
+	public static Map<String, String> extractSlotMetadataMap(AdhocQueryResponse queryResponse) {
+		Map<String, String> metaMap = new LinkedHashMap<>();
+		if (!checkMetadata(queryResponse)) {
+			return metaMap;
+		}
+		queryResponse.getRegistryObjectList().getIdentifiable().stream()
+			.map(JAXBElement::getValue)
+			.filter(v -> v instanceof ExtrinsicObjectType)
+			.findFirst()
+			.ifPresent(v -> {
+				for (SlotType1 slot : ((ExtrinsicObjectType) v).getSlot()) {
+					if (slot.getValueList() != null && !slot.getValueList().getValue().isEmpty()) {
+						metaMap.put(slot.getName(), slot.getValueList().getValue().get(0));
+					}
+				}
+			});
+		return metaMap;
+	}
+
 	public static AuthorSlotDTO buildAuthorSlot(final String authorRole, final String authorInstitution, final String authorPerson) {
 		SlotType1 authorRoleSlot = buildSlotObject("authorRole", authorRole);
 		SlotType1 authorInstitutionSlot = buildSlotObject("authorInstitution", authorInstitution);

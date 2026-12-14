@@ -48,7 +48,7 @@ public class MergeMetadataUtility {
 			ExtrinsicObjectType extrinsicObject) {
 		ClassificationEnum healthCare = ClassificationEnum.HEALTH_CARE_FACILITY_TYPE_CODE;
 		Map<String, String> value = new HashMap<>();
-		if (updateRequestBodyDTO.getAssettoOrganizzativo() != null) {
+		if (updateRequestBodyDTO.getTipologiaStruttura() != null) {
 			String code = updateRequestBodyDTO.getTipologiaStruttura().getCode();
 			String description = updateRequestBodyDTO.getTipologiaStruttura().getCode();
 			value.put(code, description);
@@ -67,7 +67,7 @@ public class MergeMetadataUtility {
 			ExtrinsicObjectType extrinsicObject) {
 		ClassificationEnum classCode = ClassificationEnum.CLASS_CODE;
 		Map<String, String> value = new HashMap<>();
-		if (updateRequestBodyDTO.getAssettoOrganizzativo() != null) {
+		if (updateRequestBodyDTO.getTipoDocumentoLivAlto() != null) {
 			String code = updateRequestBodyDTO.getTipoDocumentoLivAlto().getCode();
 			String description = updateRequestBodyDTO.getTipoDocumentoLivAlto().getDescription();
 			value.put(code, description);
@@ -137,7 +137,7 @@ public class MergeMetadataUtility {
 	 */
 	public static void mergeDescription(PublicationMetadataReqDTO updateRequestBodyDTO,
 			ExtrinsicObjectType extrinsicObject) {
-		String[] newValue = updateRequestBodyDTO.getDescriptions() == null ? null
+		String[] newValue = updateRequestBodyDTO.getDescriptions() == null || updateRequestBodyDTO.getDescriptions().isEmpty() ? null
 				: new String[] { updateRequestBodyDTO.getDescriptions().toArray()[0].toString() };
 		mergeSlot("urn:ita:2022:description", extrinsicObject.getSlot(), newValue);
 	}

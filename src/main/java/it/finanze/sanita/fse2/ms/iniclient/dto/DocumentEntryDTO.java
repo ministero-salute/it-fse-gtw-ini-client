@@ -58,4 +58,12 @@ public class DocumentEntryDTO {
     private String serviceStopTime;
     private String conservazioneANorma;
     private String title;
+    /**
+     * Value of the {@code urn:ita:fse:2025:EDSpublished} slot to write on INI for this document,
+     * set by the dispatcher; on replace it is the value of the replaced document.
+     *
+     * <p>Currently read only on replace: {@code null} means no slot is written. Publish ignores
+     * it and still decides the value per issuer ({@code AbstractCTL.resolveEdsPublished}).
+     */
+    private String edsPublished;
 }

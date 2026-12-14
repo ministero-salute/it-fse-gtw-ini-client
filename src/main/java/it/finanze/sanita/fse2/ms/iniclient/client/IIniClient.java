@@ -32,7 +32,7 @@ import oasis.names.tc.ebxml_regrep.xsd.rs._3.RegistryResponseType;
 public interface IIniClient {
 
 	RegistryResponseType sendPublicationData(DocumentEntryDTO documentEntryDTO, SubmissionSetEntryDTO submissionSetEntryDTO, JWTTokenDTO jwtTokenDTO,
-			String workflowInstanceId,Date startingDate);
+			String workflowInstanceId,Date startingDate, String edsPublished);
     
     RegistryResponseType sendDeleteData(DeleteRequestDTO requestDto, JWTPayloadDTO jwtToken, List<String> uuid,Date startingDate);
     
@@ -41,7 +41,7 @@ public interface IIniClient {
     RegistryResponseType sendUpdateV2Data(SubmitObjectsRequest submitObjectsRequest, JWTTokenDTO jwtTokenDTO,String workflowInstanceId,Date startingDate);
     
     RegistryResponseType sendReplaceData(DocumentEntryDTO documentEntryDTO, SubmissionSetEntryDTO submissionSetEntryDTO,
-			JWTTokenDTO jwtTokenDTO, String uuid,String workflowInstanceId,Date startingDate);
+  JWTTokenDTO jwtTokenDTO, String uuid,String workflowInstanceId,Date startingDate, String edsPublished);
     
     AdhocQueryResponse getReferenceUUID(String idDoc, String tipoRicerca,JWTTokenDTO tokenDTO);
     
@@ -49,6 +49,9 @@ public interface IIniClient {
     
     AdhocQueryResponse getReferenceMetadata(String uuid, String tipoRicerca, JWTTokenDTO jwtToken, ActionEnumType actionEnumType,
 			String workflowInstanceId,Date startingDate);
+    
+    RegistryResponseType sendOscuramentoData(DocumentEntryDTO documentEntryDTO, SubmissionSetEntryDTO submissionSetEntryDTO, final JWTTokenDTO jwtTokenDTO,
+			String workflowInstanceId, Date startingDate, String lid, String uniqueId);
 
 	RegistryResponseType sendRawData(SOAPPart document);
 

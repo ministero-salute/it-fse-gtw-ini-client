@@ -23,6 +23,7 @@ import java.util.List;
 import javax.xml.bind.JAXB;
 import javax.xml.bind.JAXBElement;
 
+import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetDocumentMetadataResponseDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -38,6 +39,7 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.JWTPayloadDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.JWTTokenDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.MergedMetadatiRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.SubmissionSetEntryDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateOscuramentoRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetReferenceResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.enums.ActionEnumType;
@@ -60,8 +62,11 @@ import it.finanze.sanita.fse2.ms.iniclient.utility.update.UpdateBodyBuilderUtili
 import lombok.extern.slf4j.Slf4j;
 import oasis.names.tc.ebxml_regrep.xsd.lcm._3.SubmitObjectsRequest;
 import oasis.names.tc.ebxml_regrep.xsd.query._3.AdhocQueryResponse;
+import oasis.names.tc.ebxml_regrep.xsd.rim._3.ClassificationType;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.ExtrinsicObjectType;
 import oasis.names.tc.ebxml_regrep.xsd.rim._3.IdentifiableType;
+import oasis.names.tc.ebxml_regrep.xsd.rim._3.InternationalStringType;
+import oasis.names.tc.ebxml_regrep.xsd.rim._3.SlotType1;
 import oasis.names.tc.ebxml_regrep.xsd.rs._3.RegistryError;
 import oasis.names.tc.ebxml_regrep.xsd.rs._3.RegistryResponseType;
 
@@ -70,6 +75,8 @@ import oasis.names.tc.ebxml_regrep.xsd.rs._3.RegistryResponseType;
 public class IniInvocationSRV implements IIniInvocationSRV {
 
 	private static final String WARNING = "urn:oasis:names:tc:ebxml-regrep:ErrorSeverityType:Warning";
+	private static final String WARNING_SEVERITY_SUFFIX = ":Warning";
+	private static final String R220_CODE = "R220";
 	
 	@Autowired
 	private IniInvocationRepo iniInvocationRepo;
@@ -88,18 +95,14 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 
 
 	@Override
-	public IniResponseDTO publishOrReplaceOnIni(final String workflowInstanceId, final ProcessorOperationEnum operation, IniEdsInvocationETY iniInvocationETY) {
+	public IniResponseDTO publishOrReplaceOnIni(final String workflowInstanceId, final ProcessorOperationEnum operation, IniEdsInvocationETY iniInvocationETY, String edsPublished) {
 		final Date startingDate = new Date();
 
 		IniResponseDTO out = null;
 		if(ProcessorOperationEnum.PUBLISH.equals(operation)) {
-			out = publishByWorkflowInstanceId(iniInvocationETY, startingDate, workflowInstanceId);
+			out = publishByWorkflowInstanceId(iniInvocationETY, startingDate, workflowInstanceId, edsPublished);
 		} else if(ProcessorOperationEnum.REPLACE.equals(operation)) {
-			out = replaceByWorkflowInstanceId(iniInvocationETY,startingDate, workflowInstanceId);
-		}
-
-		if(out != null && out.getEsito() != null && out.getEsito() && configSRV.isRemoveMetadataEnable()) {
-			iniInvocationRepo.removeMetadataByWorkflowInstanceId(workflowInstanceId);
+			out = replaceByWorkflowInstanceId(iniInvocationETY, startingDate, workflowInstanceId, edsPublished);
 		}
 
 		return out;
@@ -116,7 +119,8 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 		return iniInvocationETY;
 	}
 
-	private IniResponseDTO publishByWorkflowInstanceId(final IniEdsInvocationETY iniInvocationETY, final Date startingDate, final String workflowInstanceId) {
+	private IniResponseDTO publishByWorkflowInstanceId(final IniEdsInvocationETY iniInvocationETY, final Date startingDate, final String workflowInstanceId,
+			String edsPublished) {
 		DocumentTreeDTO documentTreeDTO = RequestUtility.extractDocumentsFromMetadata(iniInvocationETY.getMetadata());
 
 		String documentType = CommonUtility.extractDocumentType(documentTreeDTO);
@@ -127,11 +131,12 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 		
 		IniResponseDTO out = new IniResponseDTO();
 		DocumentEntryDTO documentEntryDTO = CommonUtility.extractDocumentEntry(documentTreeDTO.getDocumentEntry());
+		final String idDoc = documentEntryDTO != null ? documentEntryDTO.getUniqueId() : null;
 		SubmissionSetEntryDTO submissionSetEntryDTO = CommonUtility.extractSubmissionSetEntry(documentTreeDTO.getSubmissionSetEntry());
 		
 		try {
 			RegistryResponseType res = iniClient.sendPublicationData(documentEntryDTO, submissionSetEntryDTO, jwtTokenDTO,
-					workflowInstanceId,startingDate);
+					workflowInstanceId,startingDate,edsPublished);
 
 			if (res.getRegistryErrorList() != null && !CollectionUtils.isEmpty(res.getRegistryErrorList().getRegistryError())) {
 				StringBuilder msg = new StringBuilder();
@@ -154,20 +159,21 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 			String message = "Operazione eseguita su INI";
 			if(Boolean.FALSE.equals(out.getEsito())) {
 				message += ": " + out.getMessage();
-				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL, iniInvocationETY.getWorkflowInstanceId(), message, ProcessorOperationEnum.PUBLISH.getOperation(), startingDate, ProcessorOperationEnum.PUBLISH.getErrorType(), documentType, fiscalCode, tokenPayloadDTO);
+				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL, iniInvocationETY.getWorkflowInstanceId(), message, ProcessorOperationEnum.PUBLISH.getOperation(), startingDate, ProcessorOperationEnum.PUBLISH.getErrorType(), documentType, fiscalCode, tokenPayloadDTO, null, null, idDoc);
 			} else {
-				logger.info(Constants.AppConstants.LOG_TYPE_CONTROL,iniInvocationETY.getWorkflowInstanceId(), message, ProcessorOperationEnum.PUBLISH.getOperation(), startingDate, documentType, fiscalCode, tokenPayloadDTO);
+				logger.info(Constants.AppConstants.LOG_TYPE_CONTROL,iniInvocationETY.getWorkflowInstanceId(), message, ProcessorOperationEnum.PUBLISH.getOperation(), startingDate, documentType, fiscalCode, tokenPayloadDTO, null, null, idDoc);
 				logger.info(Constants.AppConstants.LOG_TYPE_KPI,null, message, ProcessorOperationEnum.PUBLISH.getOperation(), startingDate, documentType, fiscalCode, tokenPayloadDTO,  documentEntryDTO.getAdministrativeRequest(), documentEntryDTO.getAuthorInstitution());
 			}
 		} catch(Exception ex) {
-			logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,iniInvocationETY.getWorkflowInstanceId(), "Errore riscontrato durante l'esecuzione dell'operazione su INI:" + out.getMessage(), ProcessorOperationEnum.PUBLISH.getOperation(), startingDate, ProcessorOperationEnum.PUBLISH.getErrorType(), documentType, fiscalCode, tokenPayloadDTO);
+			logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,iniInvocationETY.getWorkflowInstanceId(), "Errore riscontrato durante l'esecuzione dell'operazione su INI:" + out.getMessage(), ProcessorOperationEnum.PUBLISH.getOperation(), startingDate, ProcessorOperationEnum.PUBLISH.getErrorType(), documentType, fiscalCode, tokenPayloadDTO, null, null, idDoc);
 			throw new BusinessException(ex);
 		}
 
 		return out;
 	}
 
-	private IniResponseDTO replaceByWorkflowInstanceId(final IniEdsInvocationETY iniInvocationETY, final Date startingDate, final String workflowInstanceId) {
+	private IniResponseDTO replaceByWorkflowInstanceId(final IniEdsInvocationETY iniInvocationETY, final Date startingDate, final String workflowInstanceId,
+			String edsPublished) {
 		IniResponseDTO out = new IniResponseDTO();
 		DocumentTreeDTO documentTreeDTO = RequestUtility.extractDocumentsFromMetadata(iniInvocationETY.getMetadata());
 
@@ -177,11 +183,12 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 		JWTTokenDTO jwtTokenDTO = samlHeaderBuilderUtility.extractTokenEntry(documentTreeDTO.getTokenEntry());
 		JWTPayloadDTO tokenPayloadDTO = jwtTokenDTO.getPayload();
 		DocumentEntryDTO documentEntryDTO = CommonUtility.extractDocumentEntry(documentTreeDTO.getDocumentEntry());
+		final String idDoc = documentEntryDTO != null ? documentEntryDTO.getUniqueId() : null;
 		SubmissionSetEntryDTO submissionSetEntryDTO = CommonUtility.extractSubmissionSetEntry(documentTreeDTO.getSubmissionSetEntry());
 		
 		try {
 			RegistryResponseType res = iniClient.sendReplaceData(documentEntryDTO, submissionSetEntryDTO, jwtTokenDTO, iniInvocationETY.getRiferimentoIni(),
-					workflowInstanceId,startingDate);
+					workflowInstanceId,startingDate,edsPublished);
 
 			if (res.getRegistryErrorList() != null && !CollectionUtils.isEmpty(res.getRegistryErrorList().getRegistryError())) {
 				StringBuilder msg = new StringBuilder();
@@ -203,14 +210,14 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 			String message = "Operazione eseguita su INI";
 			if(Boolean.FALSE.equals(out.getEsito())) {
 				message += ": " + out.getMessage();
-				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL, iniInvocationETY.getWorkflowInstanceId(),message, ProcessorOperationEnum.REPLACE.getOperation(), startingDate, ProcessorOperationEnum.REPLACE.getErrorType(), documentType, fiscalCode,tokenPayloadDTO);
+				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL, iniInvocationETY.getWorkflowInstanceId(),message, ProcessorOperationEnum.REPLACE.getOperation(), startingDate, ProcessorOperationEnum.REPLACE.getErrorType(), documentType, fiscalCode,tokenPayloadDTO, null, null, idDoc);
 			} else {
-				logger.info(Constants.AppConstants.LOG_TYPE_CONTROL, iniInvocationETY.getWorkflowInstanceId(),message, ProcessorOperationEnum.REPLACE.getOperation(), startingDate, documentType, fiscalCode, tokenPayloadDTO);
+				logger.info(Constants.AppConstants.LOG_TYPE_CONTROL, iniInvocationETY.getWorkflowInstanceId(),message, ProcessorOperationEnum.REPLACE.getOperation(), startingDate, documentType, fiscalCode, tokenPayloadDTO, null, null, idDoc);
 				logger.info(Constants.AppConstants.LOG_TYPE_KPI, null,message, ProcessorOperationEnum.REPLACE.getOperation(), startingDate, documentType, fiscalCode, tokenPayloadDTO, documentEntryDTO.getAdministrativeRequest(), documentEntryDTO.getAuthorInstitution());
 			}
 		} catch(Exception ex) {
 			logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,iniInvocationETY.getWorkflowInstanceId(),"Errore riscontrato durante l'esecuzione dell'operazione su INI:" + out.getMessage(), 
-					ProcessorOperationEnum.REPLACE.getOperation(), startingDate, ProcessorOperationEnum.REPLACE.getErrorType(), documentType,fiscalCode, tokenPayloadDTO);
+					ProcessorOperationEnum.REPLACE.getOperation(), startingDate, ProcessorOperationEnum.REPLACE.getErrorType(), documentType,fiscalCode, tokenPayloadDTO, null, null, idDoc);
 			throw new BusinessException(ex);
 		}
 		return out;
@@ -252,14 +259,14 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 			String message = "Operazione eseguita su INI";
 			if(Boolean.FALSE.equals(out.getEsito())) {
 				message += ": " + out.getMessage();
-				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL, deleteRequestDTO.getWorkflow_instance_id(),message, ProcessorOperationEnum.DELETE.getOperation(), startingDate, ProcessorOperationEnum.DELETE.getErrorType(), deleteRequestDTO.getDocumentType(), fiscalCode, jwtPayloadDTO);
+				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL, deleteRequestDTO.getWorkflow_instance_id(),message, ProcessorOperationEnum.DELETE.getOperation(), startingDate, ProcessorOperationEnum.DELETE.getErrorType(), deleteRequestDTO.getDocumentType(), fiscalCode, jwtPayloadDTO, null, null, deleteRequestDTO.getIdDoc());
 			} else {
-				logger.info(Constants.AppConstants.LOG_TYPE_CONTROL, deleteRequestDTO.getWorkflow_instance_id() ,message, ProcessorOperationEnum.DELETE.getOperation(), startingDate, deleteRequestDTO.getDocumentType(),  fiscalCode, jwtPayloadDTO);
+				logger.info(Constants.AppConstants.LOG_TYPE_CONTROL, deleteRequestDTO.getWorkflow_instance_id() ,message, ProcessorOperationEnum.DELETE.getOperation(), startingDate, deleteRequestDTO.getDocumentType(),  fiscalCode, jwtPayloadDTO, null, null, deleteRequestDTO.getIdDoc());
 				logger.info(Constants.AppConstants.LOG_TYPE_KPI, null,message, ProcessorOperationEnum.DELETE.getOperation(), startingDate, deleteRequestDTO.getDocumentType(), fiscalCode, jwtPayloadDTO, deleteRequestDTO.getAdministrative_request(), deleteRequestDTO.getAuthor_institution());
 			}
 		} catch (Exception ex) {
 			logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,deleteRequestDTO.getWorkflow_instance_id(), "Errore riscontrato durante l'esecuzione dell'operazione su INI:" + out.getMessage(), 
-					ProcessorOperationEnum.DELETE.getOperation(), startingDate, ProcessorOperationEnum.DELETE.getErrorType(), deleteRequestDTO.getDocumentType(),fiscalCode, jwtPayloadDTO);
+					ProcessorOperationEnum.DELETE.getOperation(), startingDate, ProcessorOperationEnum.DELETE.getErrorType(), deleteRequestDTO.getDocumentType(),fiscalCode, jwtPayloadDTO, null, null, deleteRequestDTO.getIdDoc());
 			throw new BusinessException(ex);
 		}
 		return out;
@@ -274,6 +281,7 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 		JWTPayloadDTO payloadToken = token.getPayload();
 		
 		String fiscalCode = CommonUtility.extractFiscalCodeFromJwtSub(token.getPayload().getSub());
+		final String idDoc = CommonUtility.extractUniqueIdFromSubmitObjectsRequest(submitObjectRequest);
 		
 		try {
 			StringBuilder errorMsg = new StringBuilder();
@@ -298,23 +306,70 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 			if(!StringUtility.isNullOrEmpty(errorMsg.toString())) {
 				out.setEsito(false);						
 				out.setMessage(errorMsg.toString());
-				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), errorMsg.toString(), ProcessorOperationEnum.UPDATE.getOperation(), startingDate, ProcessorOperationEnum.UPDATE.getErrorType(), updateRequestDTO.getDocumentType(), fiscalCode, payloadToken, updateRequestDTO.getAdministrative_request(), updateRequestDTO.getAuthor_institution());
+				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), errorMsg.toString(), ProcessorOperationEnum.UPDATE.getOperation(), startingDate, ProcessorOperationEnum.UPDATE.getErrorType(), updateRequestDTO.getDocumentType(), fiscalCode, payloadToken, updateRequestDTO.getAdministrative_request(), updateRequestDTO.getAuthor_institution(), idDoc);
 				throw new BusinessException(errorMsg.toString());
 			}
 		} catch(Exception ex) {
 			if(out.getEsito()!=false) {
-				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), "Errore riscontrato durante l'esecuzione dell'operazione su INI:" + out.getMessage(), ProcessorOperationEnum.UPDATE.getOperation(), startingDate, ProcessorOperationEnum.UPDATE.getErrorType(), updateRequestDTO.getDocumentType(),fiscalCode, payloadToken);
+				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), "Errore riscontrato durante l'esecuzione dell'operazione su INI:" + out.getMessage(), ProcessorOperationEnum.UPDATE.getOperation(), startingDate, ProcessorOperationEnum.UPDATE.getErrorType(), updateRequestDTO.getDocumentType(),fiscalCode, payloadToken, null, null, idDoc);
 			}
 			throw new BusinessException(ex);
 		}
 			
 		String message = "Operazione eseguita su INI";
-		logger.info(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate, updateRequestDTO.getDocumentType(), fiscalCode,payloadToken);
+		logger.info(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate, updateRequestDTO.getDocumentType(), fiscalCode,payloadToken, null, null, idDoc);
 		logger.info(Constants.AppConstants.LOG_TYPE_KPI,null, message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate, updateRequestDTO.getDocumentType(), fiscalCode,payloadToken, updateRequestDTO.getAdministrative_request(), updateRequestDTO.getAuthor_institution());
 
 		return out;
 	}
 
+
+	@Override
+	public GetDocumentMetadataResponseDTO getDocumentMetadata(final String oid, final JWTTokenDTO tokenDTO, final String workflowInstanceId) {
+		final Date startingDate = new Date();
+		JWTTokenDTO reconfiguredToken = RequestUtility.configureReadTokenPerAction(tokenDTO, ActionEnumType.READ_METADATA);
+		AdhocQueryResponse response = iniClient.getReferenceMetadata(oid, SearchTypeEnum.LEAF_CLASS.getSearchKey(),
+				reconfiguredToken, ActionEnumType.READ_METADATA, workflowInstanceId, startingDate);
+
+		if (response == null
+				|| response.getRegistryObjectList() == null
+				|| response.getRegistryObjectList().getIdentifiable().isEmpty()) {
+			throw new MergeMetadatoNotFoundException("Metadati non trovati per documento: " + oid);
+		}
+
+		// Extract typed fields using existing CommonUtility helpers
+		GetDocumentMetadataResponseDTO out = new GetDocumentMetadataResponseDTO();
+
+		List<JAXBElement<? extends IdentifiableType>> elements = response.getRegistryObjectList().getIdentifiable();
+		out.setUuid(extractDocumentEntryUuid(elements, oid));
+		out.setDocumentType(CommonUtility.extractDocumentTypeFromQueryResponse(response));
+		out.setAuthorInstitution(CommonUtility.extractAuthorInstitutionFromQueryResponse(response));
+		out.setAdministrativeRequest(CommonUtility.extractAdministrativeRequestFromQueryResponse(response));
+		out.setEdsPublished(CommonUtility.extractEdsPublishedSlotValue(response));
+		out.setMetadata(CommonUtility.extractSlotMetadataMap(response));
+
+		return out;
+	}
+
+	/**
+	 * Estrae l'entryUUID del DocumentEntry dal RegistryObjectList di una ITI-18 LeafClass.
+	 * <p>In ebXML RegRep / IHE XDS, {@code ExtrinsicObject/@id} e' l'entryUUID assegnato
+	 * dal registry: e' il valore da usare come {@code targetObject} nelle associazioni RPLC
+	 * (REPLACE ITI-42) e nelle richieste DeleteDocumentSet (DELETE).
+	 */
+	private String extractDocumentEntryUuid(final List<JAXBElement<? extends IdentifiableType>> elements, final String oid) {
+		for (JAXBElement<? extends IdentifiableType> element : elements) {
+			IdentifiableType value = element.getValue();
+			if (value instanceof ExtrinsicObjectType) {
+				ExtrinsicObjectType extrinsicObject = (ExtrinsicObjectType) value;
+				String uuid = extrinsicObject.getId();
+				if (!StringUtility.isNullOrEmpty(uuid)) {
+					return uuid;
+				}
+			}
+		}
+		throw new MergeMetadatoNotFoundException("ExtrinsicObject non trovato nella response LeafClass per documento: " + oid);
+	}
 
 	@Override
 	public AdhocQueryResponse getMetadata(String oid, JWTTokenDTO tokenDTO) {
@@ -384,7 +439,10 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 		
 		out.setAuthorInstitution(CommonUtility.extractAuthorInstitutionFromQueryResponse(oldMetadata));
 		out.setDocumentType(CommonUtility.extractDocumentTypeFromQueryResponse(oldMetadata));
-		
+		out.setEdsPublished(CommonUtility.extractEdsPublishedSlotValue(oldMetadata));
+		out.setResourceHl7Type(CommonUtility.extractResourceHl7TypeFromQueryResponse(oldMetadata));
+		out.setClassCode(CommonUtility.extractClassCodeFromQueryResponse(oldMetadata));
+
 		if(oldMetadata.getRegistryObjectList().getIdentifiable().isEmpty()) {
 			throw new MergeMetadatoNotFoundException("Attenzione, metadati non trovati");
 		}		
@@ -394,6 +452,7 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 		if(!StringUtility.isNullOrEmpty(val.getLid())){
 			uuid = val.getLid();
 		}
+		out.setLid(uuid);
 		try (StringWriter sw = new StringWriter()) {
 			SubmitObjectsRequest req = UpdateBodyBuilderUtility.buildSubmitObjectRequest(oldMetadata.getRegistryObjectList(),newMetadataDTO, uuid,token,oidToUpdate);
 			JAXB.marshal(req, sw);
@@ -404,6 +463,59 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 		} 
 		return out;
 	}
-	
+
+	@Override
+	public IniResponseDTO updateOscuramentoByRequestBody(UpdateOscuramentoRequestDTO updateRequestDTO) {
+		final Date startingDate = new Date();
+		IniResponseDTO out = new IniResponseDTO();
+		JWTTokenDTO token = new JWTTokenDTO(updateRequestDTO.getToken());
+		if (!StringUtility.isNullOrEmpty(updateRequestDTO.getResourceHl7Type())) {
+			token.getPayload().setResource_hl7_type(updateRequestDTO.getResourceHl7Type());
+		}
+		RequestUtility.enrichGatewayAttributes(token.getPayload());
+		
+		try {
+			StringBuilder errorMsg = new StringBuilder();
+			DocumentEntryDTO entry = new DocumentEntryDTO();
+			entry.setEventCodeList(updateRequestDTO.getAttiCliniciRegoleAccesso());
+			entry.setClassCode(updateRequestDTO.getClassCode());
+			RegistryResponseType registryResponse = iniClient.sendOscuramentoData(entry,null, token,updateRequestDTO.getWorkflowInstanceId(),startingDate, updateRequestDTO.getLid(),
+					updateRequestDTO.getUniqueId());
+			String r220Warning = null;
+			if (registryResponse.getRegistryErrorList() != null && !CollectionUtils.isEmpty(registryResponse.getRegistryErrorList().getRegistryError())) {
+				for (RegistryError error : registryResponse.getRegistryErrorList().getRegistryError()) {
+					boolean isWarning = error.getSeverity() != null && error.getSeverity().endsWith(WARNING_SEVERITY_SUFFIX);
+					boolean isR220 = (error.getErrorCode() != null && error.getErrorCode().contains(R220_CODE))
+							|| (error.getCodeContext() != null && error.getCodeContext().contains(R220_CODE));
+					if (isWarning && isR220) {
+						r220Warning = error.getCodeContext();
+
+					} else if (!isWarning) {
+						errorMsg.
+							append(SEVERITY_HEAD_ERROR_MESSAGE).append(error.getSeverity()).
+							append(SEVERITY_CODE_HEAD_ERROR_MESSAGE).append(error.getErrorCode()).
+							append(SEVERITY_CODE_CONTEXT).append(error.getCodeContext());
+					}
+				}
+			}
+
+			if (!StringUtility.isNullOrEmpty(errorMsg.toString())) {
+				out.setEsito(false);
+				out.setMessage(errorMsg.toString());
+				throw new BusinessException(errorMsg.toString());
+			} 
+
+			if (r220Warning == null) {
+				throw new BusinessException("Risposta INI non valida: warning obbligatorio 'R220 - The requestor is RDA for the patient' assente");
+			} else{
+				out.setEsito(true);
+				out.setMessage(R220_CODE + " - " + r220Warning);
+			}
+		} catch(Exception ex) {
+			throw new BusinessException(ex);
+		}
+
+		return out;
+	}
 	 
 }
