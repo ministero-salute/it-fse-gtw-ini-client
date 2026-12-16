@@ -16,12 +16,20 @@ import static it.finanze.sanita.fse2.ms.iniclient.config.Constants.IniClientCons
 import static it.finanze.sanita.fse2.ms.iniclient.config.Constants.IniClientConstants.SEVERITY_HEAD_ERROR_MESSAGE;
 
 import java.io.StringWriter;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
 import javax.xml.bind.JAXB;
 import javax.xml.bind.JAXBElement;
+import javax.xml.ws.soap.SOAPFaultException;
+
+import com.sun.xml.ws.client.ClientTransportException;
 
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetDocumentMetadataResponseDTO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
 import it.finanze.sanita.fse2.ms.iniclient.client.IIniClient;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldException;
 import it.finanze.sanita.fse2.ms.iniclient.config.Constants;
 import it.finanze.sanita.fse2.ms.iniclient.dto.DeleteRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.DocumentEntryDTO;
@@ -77,7 +86,19 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 	private static final String WARNING = "urn:oasis:names:tc:ebxml-regrep:ErrorSeverityType:Warning";
 	private static final String WARNING_SEVERITY_SUFFIX = ":Warning";
 	private static final String R220_CODE = "R220";
-	
+
+	/**
+	 * Marker of an update that could not reach INI because of a network error; recognised by the indexer as transient.
+	 */
+	public static final String TRANSPORT_ERROR_PREFIX = "TRANSPORT_ERROR";
+
+	/**
+	 * Network errors towards INI (searched in the whole cause chain) that make an update worth retrying.
+	 */
+	private static final List<Class<? extends Throwable>> TRANSPORT_EXCEPTIONS = List.of(
+			ConnectException.class, NoRouteToHostException.class, UnknownHostException.class,
+			SocketTimeoutException.class, SocketException.class, ClientTransportException.class);
+
 	@Autowired
 	private IniInvocationRepo iniInvocationRepo;
 
@@ -304,23 +325,54 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 			}
 
 			if(!StringUtility.isNullOrEmpty(errorMsg.toString())) {
-				out.setEsito(false);						
+				// INI rejected the update: answer esito=false (HTTP 200) so that the dispatcher can hand it over
+				// to the async retry, as for delete/publish/replace. The indexer decides whether to retry it.
+				out.setEsito(false);
 				out.setMessage(errorMsg.toString());
 				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), errorMsg.toString(), ProcessorOperationEnum.UPDATE.getOperation(), startingDate, ProcessorOperationEnum.UPDATE.getErrorType(), updateRequestDTO.getDocumentType(), fiscalCode, payloadToken, updateRequestDTO.getAdministrative_request(), updateRequestDTO.getAuthor_institution(), idDoc);
-				throw new BusinessException(errorMsg.toString());
 			}
 		} catch(Exception ex) {
-			if(out.getEsito()!=false) {
-				logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), "Errore riscontrato durante l'esecuzione dell'operazione su INI:" + out.getMessage(), ProcessorOperationEnum.UPDATE.getOperation(), startingDate, ProcessorOperationEnum.UPDATE.getErrorType(), updateRequestDTO.getDocumentType(),fiscalCode, payloadToken, null, null, idDoc);
+			logger.error(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), "Errore riscontrato durante l'esecuzione dell'operazione su INI:" + out.getMessage(), ProcessorOperationEnum.UPDATE.getOperation(), startingDate, ProcessorOperationEnum.UPDATE.getErrorType(), updateRequestDTO.getDocumentType(),fiscalCode, payloadToken, null, null, idDoc);
+			final Throwable transportCause = findTransportCause(ex);
+			if (transportCause != null) {
+				// INI not reachable (network error): answer esito=false (HTTP 200) with the TRANSPORT_ERROR marker,
+				// which the indexer treats as transient like CRF1, so that the update goes to the async retry
+				IniResponseDTO transportOut = new IniResponseDTO();
+				transportOut.setEsito(false);
+				transportOut.setMessage(TRANSPORT_ERROR_PREFIX + ": " + transportCause.getClass().getSimpleName());
+				return transportOut;
 			}
 			throw new BusinessException(ex);
 		}
-			
-		String message = "Operazione eseguita su INI";
-		logger.info(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate, updateRequestDTO.getDocumentType(), fiscalCode,payloadToken, null, null, idDoc);
-		logger.info(Constants.AppConstants.LOG_TYPE_KPI,null, message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate, updateRequestDTO.getDocumentType(), fiscalCode,payloadToken, updateRequestDTO.getAdministrative_request(), updateRequestDTO.getAuthor_institution());
+
+		if (Boolean.TRUE.equals(out.getEsito())) {
+			String message = "Operazione eseguita su INI";
+			logger.info(Constants.AppConstants.LOG_TYPE_CONTROL,updateRequestDTO.getWorkflow_instance_id(), message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate, updateRequestDTO.getDocumentType(), fiscalCode,payloadToken, null, null, idDoc);
+			logger.info(Constants.AppConstants.LOG_TYPE_KPI,null, message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate, updateRequestDTO.getDocumentType(), fiscalCode,payloadToken, updateRequestDTO.getAdministrative_request(), updateRequestDTO.getAuthor_institution());
+		}
 
 		return out;
+	}
+
+	/**
+	 * Returns the network error that prevented the update from reaching INI, or null if the failure is of another
+	 * kind. SOAP faults and Shield rejections are answers about the request, not network errors, even when JAX-WS
+	 * wraps them in a WebServiceException: they stay permanent.
+	 */
+	static Throwable findTransportCause(final Throwable ex) {
+		for (Throwable cause = ex; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+			if (cause instanceof ShieldException || cause instanceof SOAPFaultException) {
+				return null;
+			}
+		}
+		for (Throwable cause = ex; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+			for (Class<? extends Throwable> type : TRANSPORT_EXCEPTIONS) {
+				if (type.isInstance(cause)) {
+					return cause;
+				}
+			}
+		}
+		return null;
 	}
 
 
