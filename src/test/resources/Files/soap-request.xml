@@ -30,10 +30,10 @@
 									</ds:Transform>
 								</ds:Transforms>
 								<ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
-								<ds:DigestValue>5yxo3PfwVzCFipnUaxXGDWfmBzI=</ds:DigestValue>
+								<ds:DigestValue>y1gGIeYi4RU66eKX7fMy7BuxzGM=</ds:DigestValue>
 							</ds:Reference>
 						</ds:SignedInfo>
-						<ds:SignatureValue>gOhUjk2FIyr9QqVcN6yRIEx8HjkpxWi56XqIjWLVYNvAB39OiZIe1mvg4sn+gH2gTBuGd9vCdzFTg1FXajlmESwUDnjxOAgA6mfzC3cZjbiLZMdKkpn6QwUmMsik0SZcY6lq6lqUojki4NcKcgfdfAMc+ZMMMSIEb0VMs5tcx+A0ol5KP3yEKMDaSnJqTUV2DGefluq7J/JjaD7QWJxjcAFIU/5OoHpMRhFCnVkJyb5kGZTvsi6RpZQSLFqwkx2KQF5Cq/XKECpWuaYfTUaGT5+Sw5D/8oWOeLU7s0UoHRdqzYTSSOuQs0LrJwkGauUA7YnxSw1f7FnN/0i6ecH+Nw==</ds:SignatureValue>
+						<ds:SignatureValue>SW4dCuGdk8gMQC0KrjfWwn2L2ve9I0yMHEebE2xPM8aZLd/yL72oNXNuV+WaL9ZydK9bnXjDV4uZiM44DQwdbVRffboPNb8+KB3hHoZgDPmAQq+QHNGsDsv3TxgdwLX5cwDVhSt7SVnqB3VPDSqIVWRiBVgPl1bz/Kn6cIANMkr7AwYPHtNnaMZCqThXXjYNMBpUUtamfuvZn5i8ewOgW1J6yadxMd3KvrpoZ33nZkhXgDctLKgVfoYgoUP99wu9hnvvlE4djLAssL9k7HWHDp3KsLuL+8z7LEB0vikdC9V2w3pcoyDu0SmEuw1LVTjyo9EjMwOT26qjznaBWbql8Q==</ds:SignatureValue>
 						<ds:KeyInfo>
 							<ds:X509Data>
 								<ds:X509Certificate>MIIE+TCCAuGgAwIBAgIIRHtGTdUftugwDQYJKoZIhvcNAQELBQAwSjELMAkGA1UEBhMCSVQxDjAMBgNVBAoMBVNvZ2VpMSswKQYDVQQDDCJTb2dlaSBDZXJ0aWZpY2F0aW9uIEF1dGhvcml0eSBUZXN0MB4XDTI0MDExNjE1NTEzN1oXDTI3MDExNjE1NTEzNlowXTELMAkGA1UEBhMCSVQxDjAMBgNVBAoMBVNvZ2VpMRAwDgYDVQQLDAdTYW5pdMOgMSwwKgYDVQQDDCM5OTk5NTAwMDAwMDAvRlNFIEZEIEdBVEVXQVkgVEVTVC8wMTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALdoiNc/iZEnW7/dQF0BsLJv73WhmCUK6/wdUvxcUBTayOaw1l34mZESFLmC2d/8JeMzkkRotCDhD+gzMkyOI47Zh/zdBdxmaRQgE8WMIASgFl14gkx/HHdzOKBS75TW2R3mcHJZHtCHfFbkzBm88loo6/HOrzZ1Zyd7U6OAJT/Is8S2rPUkrxXcsR82t2LeuIuuefkPxaF2+cmEJ2nbGCT0XxmBmaF93Mqme+BME2k3BekjFlTuqR37KSO3kPVdea3yOeo6hCfkTc+qwy1Md0RyWkEAJDWYpuLrBWVY1le42f9YIInSIvVzT1NgoAsjGeBgRGHSpFzvVBcIK3jhvVECAwEAAaOBzzCBzDAfBgNVHSMEGDAWgBTGllMVsxcbeaMSZu3K1vRBVTTxITB6BgNVHR8EczBxMG+gbaBrhmlsZGFwOi8vY2Fkcy5maW5hbnplLml0L0NOPVNvZ2VpJTIwQ2VydGlmaWNhdGlvbiUyMEF1dGhvcml0eSUyMFRlc3QsTz1Tb2dlaSxDPUlUP2NlcnRpZmljYXRlUmV2b2NhdGlvbkxpc3QwHQYDVR0OBBYEFEooXAIW+Ze8P51pHUaLK08+iF6eMA4GA1UdDwEB/wQEAwIGQDANBgkqhkiG9w0BAQsFAAOCAgEAfVooERvZUeBQC+ICC3+Xtn5DU+nZv3sjEcd4Bqfyd1cOM14mYDsvFRO8ibDFZUT2DN2dqksH0D+qLALsuvoOHapZgN46nZwrBlVKFsYNqnVyym5+gArUEDcEhbD00O3fBFRR2UZuJZh4XVPln7pDX73aM34grFM4zyd0tmsWjxdYXph65Xi2o2mKf7wFLSJ8+meODPHWeXzcLBYouZ0BqafNpUa4J9BkzVQ5Bam7rR+x10txDz5+RjjfpvzpKC1eP4qECmv2zjeTkpyS5kXmcUUCrZhgZSFWV+gzZlYtj5ZBcJgcvjbRSdQLpSr1s1SySSG+QW2A4VoipdXId9lPp8LU0ltIWVji2MY8KW5PqmNBULSHCjax+LvDXrUSpJ3geC3LZCMdY+nylPjJKtCWvscSW7p5caz+dY6pXA07TNwfME5SS7UmyJTVI7GKSbuTIW8KQzCSDj6rKUsl1A6UdvF6bJ2eBgJTKKAk4W9cecLNM9FybzGby0jOd9dccl9ZD4zk1o8PDTpt+xB/+M4Gn1qMpHE79s1ZhLMvTR7FzqgnChFH160BXuGm8pvTfoQkJ53RM2+zfMRrUiOtfRHG8PfsWBNvIWipQ1n2bUiVlgT32wX+unZduZHy8NyV0mouBXCNjaQsH9rexY0C7Tq8ce26cykXiTbUGuMLuK1io0U=</ds:X509Certificate>
@@ -267,6 +267,16 @@
 							</Slot>
 							<Name>
 								<LocalizedString value="Prescrizione farmaceutica SSN"/>
+							</Name>
+						</Classification>
+						<Classification classificationScheme="urn:uuid:2c6b8cb7-8b2a-4051-b291-b1ae6a575ef4" classifiedObject="Document1" id="IdEventCodeList_1" nodeRepresentation="P99" objectType="urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification">
+							<Slot name="codingScheme">
+								<ValueList>
+									<Value>2.16.840.1.113883.2.9.3.3.6.1.3</Value>
+								</ValueList>
+							</Slot>
+							<Name>
+								<LocalizedString value="Oscuramento del documento"/>
 							</Name>
 						</Classification>
 						<Classification classificationScheme="urn:uuid:f33fb8ac-18af-42cc-ae0e-ed0b0bdb91e1" classifiedObject="Document1" id="IdHealthcareFacilityTypeCode" nodeRepresentation="Ospedale" objectType="urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification">
