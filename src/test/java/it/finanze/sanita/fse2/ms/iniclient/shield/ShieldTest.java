@@ -589,6 +589,27 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("PFC1 Attack")
+    void pfc1Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.PFC1);
+        checkShield(poisonedClones, XDSFaultEnum.PFC1);
+    }
+
+    /**
+     * PFC1 verifica la firma con la chiave pubblica del certificato nel KeyInfo: le richieste di esempio, firmate con il
+     * certificato del gateway, devono superarla, sia la registrazione sia la query e la cancellazione.
+     */
+    @Test
+    @DisplayName("PFC1 accepts the signature of the original documents")
+    void pfc1AcceptsOriginalSignatures() throws Exception {
+        var assertion = applicationContext.getBean(XDSFaultEnum.PFC1.getAssertion());
+        assertTrue(assertion.evaluate(getOriginalDocument()).getOutput(), "PFC1: soap-request.xml");
+        assertTrue(assertion.evaluate(getOriginalQueryDocument()).getOutput(), "PFC1: soap-query-request.xml");
+        assertTrue(assertion.evaluate(getOriginalDeleteDocument()).getOutput(), "PFC1: soap-delete-request.xml");
+    }
+
+    @Test
     @DisplayName("PFC3 Attack")
     void pfc3Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -967,8 +988,11 @@ import lombok.extern.slf4j.Slf4j;
     @DisplayName("eventCodeList rules pass when eventCodeList is absent")
     void eventCodeListRulesPassWhenAbsent() throws Exception {
         SOAPPart withoutEventCodeList = getOriginalDocument();
-        xPathUtility.remove(withoutEventCodeList,
+        org.w3c.dom.NodeList events = xPathUtility.extractNodes(withoutEventCodeList,
                 it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION);
+        for (int i = events.getLength() - 1; i >= 0; i--) {
+            events.item(i).getParentNode().removeChild(events.item(i));
+        }
         assertEquals(0, xPathUtility.extractNodes(withoutEventCodeList,
                 it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION).getLength());
         for (XDSFaultEnum fault : List.of(XDSFaultEnum.R36, XDSFaultEnum.R37, XDSFaultEnum.R38, XDSFaultEnum.R39,
@@ -993,9 +1017,9 @@ import lombok.extern.slf4j.Slf4j;
         org.w3c.dom.Element first = (org.w3c.dom.Element) xPathUtility.extractNodes(twoEvents,
                 it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION).item(0);
         org.w3c.dom.Element second = (org.w3c.dom.Element) first.cloneNode(true);
-        second.setAttribute("id", "IdEventCodeList_1");
+        second.setAttribute("id", "IdEventCodeList_2");
         first.getParentNode().insertBefore(second, first.getNextSibling());
-        assertEquals(2, xPathUtility.extractNodes(twoEvents, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION).getLength());
+        assertEquals(3, xPathUtility.extractNodes(twoEvents, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION).getLength());
         for (XDSFaultEnum fault : List.of(XDSFaultEnum.R36, XDSFaultEnum.R37, XDSFaultEnum.R38, XDSFaultEnum.R39,
                 XDSFaultEnum.R40, XDSFaultEnum.R189, XDSFaultEnum.R210)) {
             assertTrue(applicationContext.getBean(fault.getAssertion()).evaluate(twoEvents).getOutput(),
@@ -1444,7 +1468,7 @@ import lombok.extern.slf4j.Slf4j;
 
     /**
      * R80 accetta le forme di CONF-18 dell'affinity domain, con o senza il prefisso {@code urn:oid:}: FSE regionale,
-     * MDS e SASN ({@code 2.16.840.1.113883.2.9.2.[CODICE].4.4^X}, codice senza zeri iniziali) e Sistema TS
+     * MDS, SASN e Gateway 950 ({@code 2.16.840.1.113883.2.9.2.[CODICE].4.4^X}, codice senza zeri iniziali) e Sistema TS
      * ({@code 2.16.840.1.113883.2.9.4.3.8^Y}). Il valore vuoto è compito di R200.
      */
     @Test
@@ -1461,6 +1485,8 @@ import lombok.extern.slf4j.Slf4j;
                 "2.16.840.1.113883.2.9.2.200.4.4^200408.PROVAX00X00X000Y.20261208052619534.CBhBTg",
                 "2.16.840.1.113883.2.9.2.999.4.4^1",
                 "2.16.840.1.113883.2.9.2.1.4.4^1",
+                "2.16.840.1.113883.2.9.2.950.4.4^1",
+                "urn:oid:2.16.840.1.113883.2.9.2.950.4.4^DOC-GTW-000001",
                 "2.16.840.1.113883.2.9.4.3.8^1200A4000000001",
                 "urn:oid:2.16.840.1.113883.2.9.4.3.8^1200A4000000001",
                 "")) {
@@ -2036,6 +2062,64 @@ import lombok.extern.slf4j.Slf4j;
     }
 
     @Test
+    @DisplayName("R166 Attack")
+    void r166Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R166);
+        checkShield(poisonedClones, XDSFaultEnum.R166);
+    }
+
+    /**
+     * R166 accetta le tre forme della referenceIdList dell'affinity domain (par. 2.14), passa se lo slot è assente e
+     * non si applica all'aggiornamento (HasMember con PreviousVersion).
+     */
+    @Test
+    @DisplayName("R166 accepts the affinity domain forms, the absent slot and updates")
+    void r166AcceptsAffinityDomainForms() throws Exception {
+        var assertion = applicationContext.getBean(XDSFaultEnum.R166.getAssertion());
+        assertTrue(assertion.evaluate(getOriginalDocument()).getOutput(), "R166: slot assente");
+        for (String value : List.of(
+                "1200A4000000001^^^&2.16.840.1.113883.2.9.4.3.8&ISO^urn:ihe:iti:xds:2013:order",
+                "100A00000439147^^^&2.16.840.1.113883.2.9.4.3.8&ISO^urn:ihe:iti:xds:2013:order",
+                "PT0001^^^&2.16.840.1.113883.2.9.4.3.14&ISO^urn:ihe:iti:xds:2013:order",
+                "PT0001^^^&2.16.840.1.113883.2.9.4.3.14.120.123456&ISO^urn:ihe:iti:xds:2013:order",
+                "1203202500039485^^^&2.16.840.1.113883.2.9.2.120.120201&ISO^urn:ihe:iti:xds:2013:accession",
+                "SLA20011203202500039485^^^&2.16.840.1.113883.2.9.2.70.70001&ISO^urn:ihe:iti:xds:2013:accession")) {
+            SOAPPart document = getOriginalDocument();
+            addReferenceIdList(document, value);
+            assertTrue(assertion.evaluate(document).getOutput(), "R166: '" + value + "' deve passare");
+        }
+        for (SOAPPart wrong : sme.mutate(getOriginalDocument(), XDSFaultEnum.R166)) {
+            org.w3c.dom.Element association = (org.w3c.dom.Element) xPathUtility.extractNodes(wrong,
+                    it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_HAS_MEMBER_ASSOCIATION).item(0);
+            String ns = association.getNamespaceURI();
+            org.w3c.dom.Element slot = wrong.createElementNS(ns, "Slot");
+            slot.setAttribute("name", "PreviousVersion");
+            org.w3c.dom.Element valueList = wrong.createElementNS(ns, "ValueList");
+            org.w3c.dom.Element value = wrong.createElementNS(ns, "Value");
+            value.setTextContent("1");
+            valueList.appendChild(value);
+            slot.appendChild(valueList);
+            association.appendChild(slot);
+            assertTrue(assertion.evaluate(wrong).getOutput(), "R166: nell'aggiornamento la regola non si applica");
+        }
+    }
+
+    private void addReferenceIdList(SOAPPart document, String referenceId) throws Exception {
+        org.w3c.dom.Element extrinsicObject = (org.w3c.dom.Element) xPathUtility.extractNodes(document,
+                it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EXTRINSIC_OBJECT).item(0);
+        String ns = extrinsicObject.getNamespaceURI();
+        org.w3c.dom.Element slot = document.createElementNS(ns, "Slot");
+        slot.setAttribute("name", "urn:ihe:iti:xds:2013:referenceIdList");
+        org.w3c.dom.Element valueList = document.createElementNS(ns, "ValueList");
+        org.w3c.dom.Element value = document.createElementNS(ns, "Value");
+        value.setTextContent(referenceId);
+        valueList.appendChild(value);
+        slot.appendChild(valueList);
+        extrinsicObject.insertBefore(slot, extrinsicObject.getFirstChild());
+    }
+
+    @Test
     @DisplayName("R167 Attack")
     void r167Attack() throws Exception {
         SOAPPart original = getOriginalDocument();
@@ -2413,6 +2497,93 @@ import lombok.extern.slf4j.Slf4j;
         SOAPPart original = getOriginalDocument();
         List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R219);
         checkShield(poisonedClones, XDSFaultEnum.R219);
+    }
+
+    @Test
+    @DisplayName("R226 Attack")
+    void r226Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R226);
+        checkShield(poisonedClones, XDSFaultEnum.R226);
+    }
+
+    /**
+     * R226 si applica solo agli erogati di SistemaTS (typeCode 60593-1 o 81223-0): passa sugli altri documenti, su
+     * SistemaTS con un typeCode non erogato e sull'erogato che ha la referenceIdList.
+     */
+    @Test
+    @DisplayName("R226 passes when not applicable or when referenceIdList is present")
+    void r226PassesWhenNotApplicableOrPresent() throws Exception {
+        var assertion = applicationContext.getBean(XDSFaultEnum.R226.getAssertion());
+        it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport shieldXPath =
+                applicationContext.getBean(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport.class);
+        assertTrue(assertion.evaluate(getOriginalDocument()).getOutput(), "R226: documento non SistemaTS");
+
+        SOAPPart sistemaTsNotErogato = getOriginalDocument();
+        shieldXPath.setAttribute(sistemaTsNotErogato, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_FACILITY_CODE_CLASSIFICATION, "nodeRepresentation", "SistemaTS");
+        assertTrue(assertion.evaluate(sistemaTsNotErogato).getOutput(), "R226: SistemaTS con typeCode non erogato");
+
+        for (SOAPPart erogato : sme.mutate(getOriginalDocument(), XDSFaultEnum.R226)) {
+            org.w3c.dom.Element extrinsicObject = (org.w3c.dom.Element) xPathUtility.extractNodes(erogato,
+                    it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_EXTRINSIC_OBJECT).item(0);
+            org.w3c.dom.NodeList existing = xPathUtility.extractNodes(erogato, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_DE_SLOT_REFERENCE_ID_LIST);
+            for (int i = existing.getLength() - 1; i >= 0; i--) {
+                existing.item(i).getParentNode().removeChild(existing.item(i));
+            }
+            String ns = extrinsicObject.getNamespaceURI();
+            org.w3c.dom.Element slot = erogato.createElementNS(ns, "Slot");
+            slot.setAttribute("name", "urn:ihe:iti:xds:2013:referenceIdList");
+            org.w3c.dom.Element valueList = erogato.createElementNS(ns, "ValueList");
+            org.w3c.dom.Element value = erogato.createElementNS(ns, "Value");
+            value.setTextContent("1200A4000000001^^^&2.16.840.1.113883.2.9.4.3.8&ISO^urn:ihe:iti:xds:2013:order");
+            valueList.appendChild(value);
+            slot.appendChild(valueList);
+            extrinsicObject.insertBefore(slot, extrinsicObject.getFirstChild());
+            assertTrue(assertion.evaluate(erogato).getOutput(), "R226: erogato SistemaTS con referenceIdList");
+            assertDoesNotThrow(() -> shieldAssertionEngine.validate(erogato), "erogato SistemaTS con referenceIdList");
+        }
+    }
+
+    @Test
+    @DisplayName("R227 Attack")
+    void r227Attack() throws Exception {
+        SOAPPart original = getOriginalDocument();
+        List<SOAPPart> poisonedClones = sme.mutate(original, XDSFaultEnum.R227);
+        checkShield(poisonedClones, XDSFaultEnum.R227);
+    }
+
+    /**
+     * R227: un documento V con P99 o P00 passa, un documento N o R senza P99/P00 passa, e nell'aggiornamento V1
+     * (HasMember con PreviousVersion) la regola non si applica.
+     */
+    @Test
+    @DisplayName("R227 passes for coherent confidentialityCode and eventCodeList and on updates")
+    void r227PassesWhenCoherentOrUpdate() throws Exception {
+        var assertion = applicationContext.getBean(XDSFaultEnum.R227.getAssertion());
+        it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport shieldXPath =
+                applicationContext.getBean(it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldXPathSupport.class);
+        assertTrue(assertion.evaluate(getOriginalDocument()).getOutput(), "R227: V con P99");
+
+        for (String code : List.of("N", "R")) {
+            SOAPPart notRestricted = getOriginalDocument();
+            shieldXPath.setAttribute(notRestricted, it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_CONFIDENTIALITY_CODE_CLASSIFICATION, "nodeRepresentation", code);
+            assertTrue(assertion.evaluate(notRestricted).getOutput(), "R227: " + code + " con P99");
+        }
+
+        for (SOAPPart incoherent : sme.mutate(getOriginalDocument(), XDSFaultEnum.R227)) {
+            org.w3c.dom.Element association = (org.w3c.dom.Element) xPathUtility.extractNodes(incoherent,
+                    it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.EnvelopeXPathEnum.SHIELD_HAS_MEMBER_ASSOCIATION).item(0);
+            String ns = association.getNamespaceURI();
+            org.w3c.dom.Element slot = incoherent.createElementNS(ns, "Slot");
+            slot.setAttribute("name", "PreviousVersion");
+            org.w3c.dom.Element valueList = incoherent.createElementNS(ns, "ValueList");
+            org.w3c.dom.Element value = incoherent.createElementNS(ns, "Value");
+            value.setTextContent("1");
+            valueList.appendChild(value);
+            slot.appendChild(valueList);
+            association.appendChild(slot);
+            assertTrue(assertion.evaluate(incoherent).getOutput(), "R227: nell'aggiornamento V1 la regola non si applica");
+        }
     }
 
     @Test

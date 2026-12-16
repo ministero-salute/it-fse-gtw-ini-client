@@ -37,6 +37,7 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R111Ass
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R114Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R14Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R163Assertion;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R166Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R167Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R170Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R175Assertion;
@@ -125,6 +126,10 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R114Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R14Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R14NoValuePoison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R163Poison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R166Poison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R166OidPoison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R166TypePoison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R166AccessionPoison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R167Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R170Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R175Poison;
@@ -188,6 +193,7 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R92Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R95Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R99Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.PFA7Assertion;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.PFC1Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.PFC3Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.PFC4Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.PFC5Assertion;
@@ -262,6 +268,8 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R214Ass
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R217Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R218Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R219Assertion;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R226Assertion;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R227Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R228Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R229Assertion;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R22Assertion;
@@ -310,6 +318,9 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.R98Asse
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFA7Poison1;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFA7Poison2;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFA7Poison3;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFC1Poison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFC1SignatureValuePoison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFC1DigestValuePoison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFC3Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFC4Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.PFC5Poison;
@@ -419,6 +430,12 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R219Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R219RoleMissingPoison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R219InstitutionMissingPoison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R219PersonMissingPoison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R226Poison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R226SpecialisticaPoison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R226NoValuePoison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R227Poison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R227NoEventCodePoison;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R227DeOscuramentoPoison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R228Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R229Poison;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.poison.R22Poison;
@@ -1307,6 +1324,15 @@ public enum XDSFaultEnum {
     	    ),
     	    // repositoryUniqueId è uno slot del DocumentEntry nel body di registrazione
     	    REGISTER, UPDATE),
+	PFC1(
+	    XDSFaultTypeEnum.FAILED_CHECK,
+	    "Signature of the assertion not valid: $ERROR$",
+	    PFC1Assertion.class,
+	    List.of(
+	    	PFC1Poison.class,
+	    	PFC1SignatureValuePoison.class,
+	    	PFC1DigestValuePoison.class
+	)),
 	PFC3(
 	    XDSFaultTypeEnum.FAILED_CHECK,
 	    "Certificate within the SAML assertion not issued by a trusted CA: $ERROR$",
@@ -1688,8 +1714,7 @@ public enum XDSFaultEnum {
 	    	R25PersonCfPoison.class,
 	    	R25RolePoison.class,
 	    	R25InstitutionPoison.class
-	),
-	    REGISTER, UPDATE),
+	)),
 	R26(
 	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
 	    "Wrong format data of display name for DocumentEntry.classCode",
@@ -2207,8 +2232,7 @@ public enum XDSFaultEnum {
 	    	R80OidPoison.class,
 	    	R80SistemaTsPoison.class,
 	    	R80ExtensionPoison.class
-	),
-	    REGISTER, UPDATE),
+	)),
 	R81(
 	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
 	    "Missing name for DocumentEntry.uniqueId",
@@ -2313,8 +2337,7 @@ public enum XDSFaultEnum {
 	    	R91PersonCfPoison.class,
 	    	R91RolePoison.class,
 	    	R91InstitutionPoison.class
-	),
-	    REGISTER, UPDATE),
+	)),
 	R92(
 	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
 	    "Wrong format data of display name for SubmissionSet.contentTypeCode",
@@ -2483,8 +2506,7 @@ public enum XDSFaultEnum {
 	    	R109OrganizationPoison.class,
 	    	R109BranchPoison.class,
 	    	R109SuffixPoison.class
-	),
-	    REGISTER, UPDATE),
+	)),
 	R110(
 	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
 	    "Missing name for SubmissionSet.sourceId",
@@ -2673,7 +2695,7 @@ public enum XDSFaultEnum {
 	    	R161Poison.class,
 	    	R161NoValuePoison.class,
 	    	R161MissingPoison.class
-	), REGISTER),
+	)),
 	R162(
 	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
 	    "Wrong value of DocumentEntry.creationTime",
@@ -2701,6 +2723,17 @@ public enum XDSFaultEnum {
 	    	R164MissingPoison.class
 	),
 	    REGISTER, UPDATE),
+	R166(
+	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
+	    "Wrong value of referendIdList",
+	    R166Assertion.class,
+	    List.of(
+	    	R166Poison.class,
+	    	R166OidPoison.class,
+	    	R166TypePoison.class,
+	    	R166AccessionPoison.class
+	),
+	    REGISTER),
 	R167(
 	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
 	    "Wrong value of repositoryUniqueId: it is empty",
@@ -2787,8 +2820,7 @@ public enum XDSFaultEnum {
 	    R176Assertion.class,
 	    List.of(
 	    	R176Poison.class
-	),
-	    REGISTER, UPDATE),
+	)),
 	R177(
 	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
 	    "Wrong value of authorRole: it is empty",
@@ -3086,6 +3118,26 @@ public enum XDSFaultEnum {
 	    	R219PersonMissingPoison.class
 	),
 	    REGISTER, UPDATE),
+	R226(
+	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
+	    "Missing DocumentEntry.referenceIdList for SSN Document",
+	    R226Assertion.class,
+	    List.of(
+	    	R226Poison.class,
+	    	R226SpecialisticaPoison.class,
+	    	R226NoValuePoison.class
+	),
+	    REGISTER, UPDATE),
+	R227(
+	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
+	    "Mismatch between the value of XDSDocumentEntry.confidentialityCode and XDSDocumentEntry.eventCodeList, or between XDSDocumentEntry.eventCodeList and Diagnosis code for the prescription.",
+	    R227Assertion.class,
+	    List.of(
+	    	R227Poison.class,
+	    	R227NoEventCodePoison.class,
+	    	R227DeOscuramentoPoison.class
+	),
+	    REGISTER),
 	R228(
 	    XDSFaultTypeEnum.XDS_REGISTRY_ERROR_REGISTER,
 	    "Wrong value of Slot, the required value is not set: administrativeRequest.",

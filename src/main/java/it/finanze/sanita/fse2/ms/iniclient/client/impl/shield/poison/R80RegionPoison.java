@@ -10,7 +10,7 @@ import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldX
 import lombok.RequiredArgsConstructor;
 
 /**
- * Poison per R80: uniqueId con un codice di regione non previsto (950, il GTW).
+ * Poison per R80: uniqueId con un codice di organizzazione inesistente (555).
  */
 @Component
 @RequiredArgsConstructor
@@ -21,7 +21,7 @@ public class R80RegionPoison extends AbstractShieldPoison {
     @Override
     public SOAPPart mutate(SOAPPart document) throws XPathExpressionException {
         SOAPPart cloned = cloneSoapPart(document);
-        shieldXPath.setAttribute(cloned, EnvelopeXPathEnum.SHIELD_DE_UNIQUE_ID, "value", "2.16.840.1.113883.2.9.2.950.4.4^DOC-20261023-000001");
+        shieldXPath.setAttribute(cloned, EnvelopeXPathEnum.SHIELD_DE_UNIQUE_ID, "value", "2.16.840.1.113883.2.9.2.555.4.4^DOC-20261023-000001");
         return cloned;
     }
 }

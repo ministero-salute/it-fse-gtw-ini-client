@@ -25,7 +25,7 @@ public class R210SecondClassificationPoison extends AbstractShieldPoison {
         SOAPPart cloned = cloneSoapPart(document);
         Element first = (Element) xPathUtility.extractNodes(cloned, EnvelopeXPathEnum.SHIELD_EVENT_CODE_CLASSIFICATION).item(0);
         Element second = (Element) first.cloneNode(true);
-        second.setAttribute("id", "IdEventCodeList_1");
+        second.setAttribute("id", "IdEventCodeList_2");
         second.setAttribute("nodeRepresentation", "");
         first.getParentNode().insertBefore(second, first.getNextSibling());
         return cloned;

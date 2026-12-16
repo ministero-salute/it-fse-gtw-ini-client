@@ -18,7 +18,8 @@ import lombok.extern.slf4j.Slf4j;
  * con l'eventuale prefisso {@code urn:oid:}:
  * <ul>
  * <li>documenti di un FSE regionale: {@code 2.16.840.1.113883.2.9.2.[REGIONE/MDS/SASN].4.4^X}, dove il codice è
- * uno di {@link ShieldChecks#ORGANIZATION_CODES} (senza zeri iniziali, es. 080 → 80) e X identifica l'istanza di
+ * uno di {@link ShieldChecks#ORGANIZATION_CODES} (senza zeri iniziali, es. 080 → 80) oppure il codice del Gateway
+ * {@value #GATEWAY_CODE} (tabella dei codici di organizzazione dell'affinity domain), e X identifica l'istanza di
  * documento;</li>
  * <li>documenti di Sistema TS: {@code 2.16.840.1.113883.2.9.4.3.8^Y}, dove Y identifica l'istanza di documento (es.
  * l'NRE).</li>
@@ -32,9 +33,13 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class R80Assertion extends AbstractShieldAssertion {
 
-    /** uniqueId di un documento gestito da un FSE regionale, da MDS o da SASN. */
+    /** Codice di organizzazione del Gateway (affinity domain, tabella dei codici: 950 Gateway). */
+    static final String GATEWAY_CODE = "950";
+
+    /** uniqueId di un documento gestito da un FSE regionale, da MDS, da SASN o dal Gateway. */
     static final Pattern REGIONAL_UNIQUE_ID = Pattern.compile(
-            "^(urn:oid:)?2\\.16\\.840\\.1\\.113883\\.2\\.9\\.2\\.(" + ShieldChecks.ORGANIZATION_CODES + ")\\.4\\.4\\^[^\\^]+$");
+            "^(urn:oid:)?2\\.16\\.840\\.1\\.113883\\.2\\.9\\.2\\.(" + ShieldChecks.ORGANIZATION_CODES + "|" + GATEWAY_CODE
+                    + ")\\.4\\.4\\^[^\\^]+$");
 
     /** uniqueId di un documento gestito da Sistema TS. */
     static final Pattern SISTEMA_TS_UNIQUE_ID = Pattern.compile(

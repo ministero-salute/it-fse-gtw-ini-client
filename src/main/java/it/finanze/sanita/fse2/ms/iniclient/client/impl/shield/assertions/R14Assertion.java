@@ -31,6 +31,7 @@ public class R14Assertion extends AbstractShieldAssertion {
             "sourcePatientId",                          // R20, R171
             "urn:ita:2022:documentSigned",              // R229, R232
             "urn:ita:2022:description",                 // R161
+            "urn:ihe:iti:xds:2013:referenceIdList",     // R226
             "urn:ita:2022:administrativeRequest",       // R228, R231
             "size",                                     // R19, R170
             "hash",                                     // R16, R163

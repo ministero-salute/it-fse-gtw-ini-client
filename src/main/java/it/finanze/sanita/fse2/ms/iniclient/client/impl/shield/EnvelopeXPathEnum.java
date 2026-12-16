@@ -733,6 +733,15 @@ public enum EnvelopeXPathEnum {
 	SHIELD_DE_SLOT_DESCRIPTION_VALUES(
 	    "//*[local-name()='ExtrinsicObject']/*[local-name()='Slot' and @name='urn:ita:2022:description']/*[local-name()='ValueList']/*[local-name()='Value']"
 	),
+	SHIELD_DE_SLOT_REFERENCE_ID_LIST(
+	    "//*[local-name()='ExtrinsicObject']/*[local-name()='Slot' and @name='urn:ihe:iti:xds:2013:referenceIdList']"
+	),
+	SHIELD_HAS_MEMBER_PREVIOUS_VERSION(
+	    "//*[local-name()='Association' and @associationType='urn:oasis:names:tc:ebxml-regrep:AssociationType:HasMember']/*[local-name()='Slot' and @name='PreviousVersion']"
+	),
+	SHIELD_DE_SLOT_REFERENCE_ID_LIST_VALUES(
+	    "//*[local-name()='ExtrinsicObject']/*[local-name()='Slot' and @name='urn:ihe:iti:xds:2013:referenceIdList']/*[local-name()='ValueList']/*[local-name()='Value']"
+	),
 	SHIELD_SUBMISSION_TIME(
 	    "//*[local-name()='RegistryPackage']/*[local-name()='Slot' and @name='submissionTime']"
 	),
