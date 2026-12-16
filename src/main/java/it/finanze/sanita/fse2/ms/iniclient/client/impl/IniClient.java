@@ -436,21 +436,34 @@ public class IniClient implements IIniClient {
 
 	@Override
 	public RegistryResponseType sendRawData(final SOAPPart document) {
-
+	    Dispatch<SOAPMessage> dispatch = null;
 	    try {
-
-	        DocumentRegistryService service =
-	                new DocumentRegistryService();
-
-	        Dispatch<SOAPMessage> dispatch =
-	                service.createDispatch(
-	                        new QName(
-	                                "urn:ihe:iti:xds-b:2007",
-	                                "DocumentRegistry_Port_Soap12"),
+	        // Do not fetch a remote WSDL before Shield can reject the request.
+	        String destination = iniCFG.getUrlWsdlDocumentRegistryService();
+	        if (StringUtility.isNullOrEmpty(destination)) {
+	            throw new IllegalStateException("Missing configured registry endpoint");
+	        }
+	        Service service = Service.create(new QName("urn:ihe:iti:xds-b:2007", "RawDocumentRegistryService"));
+	        QName port = new QName("urn:ihe:iti:xds-b:2007", "DocumentRegistry_Port_Soap12");
+	        service.addPort(port, javax.xml.ws.soap.SOAPBinding.SOAP12HTTP_BINDING, destination);
+	        dispatch = service.createDispatch(port,
 	                        SOAPMessage.class,
 	                        Service.Mode.MESSAGE);
 
 	        BindingProvider bp = (BindingProvider) dispatch;
+	        bp.getRequestContext().put(JAXWSProperties.CONNECT_TIMEOUT, 10000);
+	        bp.getRequestContext().put(JAXWSProperties.REQUEST_TIMEOUT, 30000);
+	        bp.getRequestContext().put(JAXWSProperties.HTTP_CLIENT_STREAMING_CHUNK_SIZE, 8192);
+	        bp.getRequestContext().put(BindingProvider.SOAPACTION_USE_PROPERTY, true);
+	        bp.getRequestContext().put(BindingProvider.SOAPACTION_URI_PROPERTY,
+	                "urn:ihe:iti:2007:RegisterDocumentSet-b");
+	        bp.getRequestContext().put(WII, "raw_" + java.util.UUID.randomUUID());
+	        bp.getRequestContext().put(EVENT_TYPE, INI_CREATE_SOAP);
+	        bp.getRequestContext().put(EVENT_DATE, new Date());
+	        if (!StringUtility.isNullOrEmpty(govwayCfg.getGovwayUser())
+	                && !StringUtility.isNullOrEmpty(govwayCfg.getGovwayPass())) {
+	            bp.getRequestContext().put(MessageContext.HTTP_REQUEST_HEADERS, getBasicAuthCredentials());
+	        }
 
 	        if (!StringUtility.isNullOrEmpty(
 	                iniCFG.getUrlWsdlDocumentRegistryService())) {
@@ -470,13 +483,9 @@ public class IniClient implements IIniClient {
 	                new ArrayList<>(dispatch.getBinding().getHandlerChain());
 
 	        handlerChain.add(
-	                new SOAPLoggingHandler(
-	                        auditIniSrv,
-	                        configSRV));
-
-	        handlerChain.add(
 	                new SAMLShieldHandler(
 	                        shieldAssertionEngine));
+	        handlerChain.add(new SOAPLoggingHandler(auditIniSrv, configSRV));
 
 	        dispatch.getBinding().setHandlerChain(
 	                handlerChain);
@@ -501,16 +510,22 @@ public class IniClient implements IIniClient {
 	        Unmarshaller unmarshaller =
 	                jaxbContext.createUnmarshaller();
 
-	        return (RegistryResponseType)
-	                unmarshaller.unmarshal(
-	                        response.getSOAPBody()
-	                                .extractContentAsDocument());
+	        return unmarshaller.unmarshal(response.getSOAPBody().extractContentAsDocument(),
+	                RegistryResponseType.class).getValue();
 
 	    } catch (Exception e) {
 
 	        throw new RuntimeException(
 	                "Unable to send raw SOAP request",
 	                e);
+	    } finally {
+	        if (dispatch instanceof java.io.Closeable closeable) {
+	            try {
+	                closeable.close();
+	            } catch (java.io.IOException ignored) {
+	                // Cleanup must not replace the original outcome.
+	            }
+	        }
 	    }
 	}
 	
