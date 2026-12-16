@@ -156,6 +156,18 @@ public class MergeMetadataUtility {
 		mergeSlot("urn:ita:2022:administrativeRequest", extrinsicObject.getSlot(), newValues);
 	}
 
+	/**
+	 * Replaces (or adds) the {@code urn:ita:fse:2025:EDSpublished} slot of the extrinsic object.
+	 *
+	 * @param extrinsicObject document entry read from INI
+	 * @param edsPublished    new value ("TRUE" / "FALSE")
+	 */
+	public static void mergeEdsPublished(final ExtrinsicObjectType extrinsicObject, final String edsPublished) {
+		mergeSlot(EDS_PUBLISHED_SLOT, extrinsicObject.getSlot(), edsPublished);
+	}
+
+	public static final String EDS_PUBLISHED_SLOT = "urn:ita:fse:2025:EDSpublished";
+
 	private static void mergeSlot(String slotName, List<SlotType1> slotList, String... newValue) {
 		try {
 			SlotType1 editedSlot = slotList.stream().filter(slot -> slot.getName().equals(slotName)).findFirst()

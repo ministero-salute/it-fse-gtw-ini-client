@@ -38,7 +38,13 @@ public interface IIniInvocationSRV {
 	IniResponseDTO updateByRequestBody(SubmitObjectsRequest submitObjectRequest, UpdateRequestDTO updateRequestDTO, boolean callUpdateV2);
 	
 	IniResponseDTO updateOscuramentoByRequestBody(UpdateOscuramentoRequestDTO updateRequestDTO);
-	
+
+	/**
+	 * ITI-57 that changes only the urn:ita:fse:2025:EDSpublished metadata of the document.
+	 * INI rejections and network errors are answered as esito=false with the error message, never as exceptions.
+	 */
+	IniResponseDTO updateEdsPublished(String idDoc, UpdateEdsPublishedRequestDTO requestDTO);
+
     AdhocQueryResponse getMetadata(String oid, JWTTokenDTO tokenDTO);
 
     GetReferenceResponseDTO getReference(String oid, JWTTokenDTO tokenDTO,String workflowInstanceId);

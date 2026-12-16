@@ -48,6 +48,7 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.JWTPayloadDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.JWTTokenDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.MergedMetadatiRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.SubmissionSetEntryDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateEdsPublishedRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateOscuramentoRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetReferenceResponseDTO;
@@ -58,6 +59,7 @@ import it.finanze.sanita.fse2.ms.iniclient.exceptions.DocumentReferenceNotFoundE
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.IdDocumentNotFoundException;
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.MergeMetadatoNotFoundException;
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.BusinessException;
+import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.NotFoundException;
 import it.finanze.sanita.fse2.ms.iniclient.logging.LoggerHelper;
 import it.finanze.sanita.fse2.ms.iniclient.repository.entity.IniEdsInvocationETY;
 import it.finanze.sanita.fse2.ms.iniclient.repository.mongo.impl.IniInvocationRepo;
@@ -569,5 +571,106 @@ public class IniInvocationSRV implements IIniInvocationSRV {
 
 		return out;
 	}
-	 
+
+	@Override
+	public IniResponseDTO updateEdsPublished(final String idDoc, final UpdateEdsPublishedRequestDTO requestDTO) {
+		final Date startingDate = new Date();
+		final String wii = requestDTO.getWorkflowInstanceId();
+		IniResponseDTO out = new IniResponseDTO();
+		JWTTokenDTO token = new JWTTokenDTO(requestDTO.getToken());
+		String fiscalCode = CommonUtility.extractFiscalCodeFromJwtSub(token.getPayload().getSub());
+
+		try {
+			// 1. ITI-18 LeafClass: current metadata of the document
+			JWTTokenDTO readToken = RequestUtility.configureReadTokenPerAction(token, ActionEnumType.READ_REFERENCE);
+			AdhocQueryResponse oldMetadata = iniClient.getReferenceMetadata(idDoc, SearchTypeEnum.LEAF_CLASS.getSearchKey(), readToken, wii);
+			if (oldMetadata.getRegistryObjectList() == null || oldMetadata.getRegistryObjectList().getIdentifiable().isEmpty()) {
+				throw new MergeMetadatoNotFoundException("Metadati non trovati per documento: " + idDoc);
+			}
+			JAXBElement<? extends IdentifiableType> approved = UpdateBodyBuilderUtility.findApprovedExtrinsic(oldMetadata.getRegistryObjectList().getIdentifiable());
+			if (approved == null) {
+				throw new MergeMetadatoNotFoundException("ExtrinsicObject Approved non trovato per documento: " + idDoc);
+			}
+			ExtrinsicObjectType extrinsic = (ExtrinsicObjectType) approved.getValue();
+			String lid = StringUtility.isNullOrEmpty(extrinsic.getLid()) ? extrinsic.getId() : extrinsic.getLid();
+
+			// 2. Same metadata, only EDSpublished changes
+			JWTTokenDTO updateToken = RequestUtility.configureReadTokenPerAction(token, ActionEnumType.UPDATE_V2);
+			SubmitObjectsRequest request = UpdateBodyBuilderUtility.buildSubmitObjectRequestEdsPublished(
+					oldMetadata.getRegistryObjectList(), requestDTO.getEdsPublished(), lid, updateToken);
+
+			// 3. ITI-57
+			RegistryResponseType registryResponse = iniClient.sendUpdateV2Data(request, updateToken, wii, startingDate);
+			StringBuilder errorMsg = new StringBuilder();
+			if (registryResponse.getRegistryErrorList() != null && !CollectionUtils.isEmpty(registryResponse.getRegistryErrorList().getRegistryError())) {
+				for (RegistryError error : registryResponse.getRegistryErrorList().getRegistryError()) {
+					if (!WARNING.equals(error.getSeverity())) {
+						errorMsg.append(SEVERITY_HEAD_ERROR_MESSAGE).append(error.getSeverity())
+								.append(SEVERITY_CODE_HEAD_ERROR_MESSAGE).append(error.getErrorCode())
+								.append(SEVERITY_CODE_CONTEXT).append(error.getCodeContext());
+					}
+				}
+			}
+			if (!StringUtility.isNullOrEmpty(errorMsg.toString())) {
+				out.setEsito(false);
+				out.setMessage(errorMsg.toString());
+			}
+		} catch (Exception ex) {
+			// Not blocking for the caller: the error is returned as esito=false (e.g. warning of the pregresso)
+			log.error("Error while updating EDSpublished on INI for document {}", idDoc, ex);
+			final Throwable networkCause = findEdsPublishedNetworkCause(ex);
+			out.setEsito(false);
+			out.setMessage(networkCause != null
+					? EDS_PUBLISHED_TRANSPORT_ERROR + ": " + networkCause.getClass().getSimpleName()
+					: rootCauseMessage(ex));
+		}
+
+		String message = Boolean.TRUE.equals(out.getEsito())
+				? "Aggiornamento EDSpublished eseguito su INI"
+				: "Aggiornamento EDSpublished non riuscito su INI: " + out.getMessage();
+		if (Boolean.TRUE.equals(out.getEsito())) {
+			logger.info(Constants.AppConstants.LOG_TYPE_CONTROL, wii, message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate,
+					null, fiscalCode, token.getPayload(), null, null, idDoc);
+		} else {
+			logger.error(Constants.AppConstants.LOG_TYPE_CONTROL, wii, message, ProcessorOperationEnum.UPDATE.getOperation(), startingDate,
+					ProcessorOperationEnum.UPDATE.getErrorType(), null, fiscalCode, token.getPayload(), null, null, idDoc);
+		}
+		return out;
+	}
+
+	/** Prefix of the message when the EDSpublished update could not reach INI (network error). */
+	public static final String EDS_PUBLISHED_TRANSPORT_ERROR = "TRANSPORT_ERROR";
+
+	/**
+	 * Network error towards INI in the cause chain of the EDSpublished update, or null. SOAP faults and Shield
+	 * rejections are answers about the request, not network errors.
+	 */
+	static Throwable findEdsPublishedNetworkCause(final Throwable ex) {
+		for (Throwable cause = ex; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+			if (cause instanceof it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.ShieldException
+					|| cause instanceof javax.xml.ws.soap.SOAPFaultException) {
+				return null;
+			}
+		}
+		for (Throwable cause = ex; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+			if (cause instanceof java.net.SocketException || cause instanceof java.net.UnknownHostException
+					|| cause instanceof java.net.SocketTimeoutException
+					|| cause instanceof com.sun.xml.ws.client.ClientTransportException) {
+				return cause;
+			}
+		}
+		return null;
+	}
+
+	private static String rootCauseMessage(final Throwable ex) {
+		Throwable root = ex;
+		while (root.getCause() != null && root.getCause() != root) {
+			root = root.getCause();
+		}
+		// NotFoundException keeps its detail in the ErrorDTO, not in the exception message
+		String detail = root instanceof NotFoundException notFound && notFound.getError() != null
+				? notFound.getError().getDetail() : root.getMessage();
+		return root.getClass().getSimpleName() + (StringUtility.isNullOrEmpty(detail) ? "" : ": " + detail);
+	}
+
 }

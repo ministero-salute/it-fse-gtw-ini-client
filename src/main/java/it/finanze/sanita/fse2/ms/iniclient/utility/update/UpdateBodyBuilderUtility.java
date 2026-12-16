@@ -123,6 +123,67 @@ public final class UpdateBodyBuilderUtility {
 		return out;
 	}
 	
+	/**
+	 * ITI-57 that changes only the {@code urn:ita:fse:2025:EDSpublished} slot: the document entry read from INI is
+	 * sent back as is, with the new slot value, a new SubmissionSet and the HasMember association (PreviousVersion).
+	 *
+	 * @param oldMetadata  registry objects of the ITI-18 LeafClass query
+	 * @param edsPublished new value of the slot ("TRUE" / "FALSE")
+	 * @param uuid         logical id (lid) of the document entry
+	 * @param jwtTokenDTO  token of the update
+	 * @return the update request
+	 */
+	public static SubmitObjectsRequest buildSubmitObjectRequestEdsPublished(RegistryObjectListType oldMetadata, String edsPublished,
+			String uuid, JWTTokenDTO jwtTokenDTO) {
+
+		String requestUUID = Constants.IniClientConstants.URN_UUID + StringUtility.generateUUID();
+
+		JAXBElement<? extends IdentifiableType> approvedVersion = findApprovedExtrinsic(oldMetadata.getIdentifiable());
+		if (approvedVersion == null) {
+			throw new MergeMetadatoNotFoundException("ExtrinsicObject Approved non trovato nei metadati di INI");
+		}
+		List<JAXBElement<? extends IdentifiableType>> list = new ArrayList<>();
+		list.add(approvedVersion);
+
+		// 1. extrinsic object: same metadata, only EDSpublished changes
+		ExtrinsicObjectType extrinsicObject = (ExtrinsicObjectType) approvedVersion.getValue();
+		MergeMetadataUtility.mergeEdsPublished(extrinsicObject, edsPublished);
+		normalizeExtrinsicObjectIds(extrinsicObject);
+		extrinsicObject.setLid(uuid);
+
+		// 2. registry package: the SubmissionSet keeps the submission of the original document
+		PublicationMetadataReqDTO submission = new PublicationMetadataReqDTO();
+		submission.setIdentificativoSottomissione(Constants.IniClientConstants.URN_UUID + StringUtility.generateUUID());
+		JAXBElement<RegistryPackageType> registryPackage = SubmissionSetEntryBuilderUtility.buildRegistryPackageObjectSubmissionSet(
+				submission, jwtTokenDTO.getPayload(), requestUUID, buildSubmissionAuthor(extrinsicObject));
+		list.add(registryPackage);
+
+		// 3. Association
+		list.add(buildAssociation(extrinsicObject.getVersionInfo(), requestUUID));
+
+		// 4. Classification object
+		String classificationObjectType = "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Classification";
+		list.add(buildClassificationObjectJax("urn:uuid:a54d6aa5-d40d-43f9-88c5-b4633d873bdd", null, SUBMISSION_ENTRY_ID, CLASSIFICATION_ID,
+				null, null, classificationObjectType, null));
+
+		RegistryObjectListType registryObjectList = new RegistryObjectListType();
+		registryObjectList.getIdentifiable().addAll(list);
+		SubmitObjectsRequest submitObjectsRequest = new SubmitObjectsRequest();
+		submitObjectsRequest.setRegistryObjectList(registryObjectList);
+		return submitObjectsRequest;
+	}
+
+	private static ClassificationType buildSubmissionAuthor(ExtrinsicObjectType extrinsicObject) {
+		Optional<ClassificationType> classificationAuthor = findClassificationById(extrinsicObject, "urn:uuid:93606bcf-9494-43ec-9b4e-a7748d1a838d");
+		if (classificationAuthor.isEmpty()) {
+			return null;
+		}
+		ClassificationType author = classificationAuthor.get();
+		return buildClassificationObjectJax(author.getClassificationNode(), "urn:uuid:a7058bb9-b4e4-4307-ba5b-e3f0ab85e12d",
+				author.getClassifiedObject(), author.getId(), author.getName(), author.getSlot(), author.getObjectType(),
+				author.getNodeRepresentation()).getValue();
+	}
+
 	public static JAXBElement<? extends IdentifiableType> findApprovedExtrinsic(List<JAXBElement<? extends IdentifiableType>> identifiables) {
 	    JAXBElement<? extends IdentifiableType> lastVersionExtrinsic = null;
 
@@ -180,6 +241,14 @@ public final class UpdateBodyBuilderUtility {
 		mergeDescription(updateRequestBodyDTO, extrinsicObject);
 		mergeAdministrativeRequest(updateRequestBodyDTO, extrinsicObject);
 
+		normalizeExtrinsicObjectIds(extrinsicObject);
+		return extrinsicObject;
+	}
+
+	/**
+	 * Replaces the registry ids read from INI with the local ids of the update request.
+	 */
+	private static void normalizeExtrinsicObjectIds(ExtrinsicObjectType extrinsicObject) {
 		extrinsicObject.setId(DOCUMENT_ENTRY_ID);
 		for(ClassificationType classification : extrinsicObject.getClassification()) {
 			classification.setClassifiedObject(DOCUMENT_ENTRY_ID);
@@ -197,12 +266,10 @@ public final class UpdateBodyBuilderUtility {
 			external.setLid(null);
 			for(ExternalIdentifierEnum externalIdentifierEnum : ExternalIdentifierEnum.values()) {
 				if(external.getIdentificationScheme().equals(externalIdentifierEnum.getClassificationScheme())) {
-					external.setId(externalIdentifierEnum.getId());		
+					external.setId(externalIdentifierEnum.getId());
 				}
 			}
 		}
-
-		return extrinsicObject;
 	}
 
 }

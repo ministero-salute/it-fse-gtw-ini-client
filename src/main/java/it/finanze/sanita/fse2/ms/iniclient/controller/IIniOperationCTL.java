@@ -37,6 +37,7 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.GetReferenceReqDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.IniAuditDto;
 import it.finanze.sanita.fse2.ms.iniclient.dto.IniAuditsDto;
 import it.finanze.sanita.fse2.ms.iniclient.dto.MergedMetadatiRequestDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateEdsPublishedRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateOscuramentoRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetMergedMetadatiResponseDTO;
@@ -139,5 +140,17 @@ public interface IIniOperationCTL {
 			@ApiResponse(responseCode = "400", description = "Bad Request", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = IniTraceResponseDTO.class))),
 			@ApiResponse(responseCode = "500", description = "Internal Server Error", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = IniTraceResponseDTO.class))) })
 	IniTraceResponseDTO updateOscuramentoCatena(@RequestBody UpdateOscuramentoRequestDTO requestBody, HttpServletRequest request);
+
+	@PutMapping("/ini-update-eds-published/{idDoc}")
+	@Operation(summary = "Aggiornamento del metadato EDSpublished su INI",
+			description = "Esegue una ITI-57 che modifica solo il metadato urn:ita:fse:2025:EDSpublished del documento, "
+					+ "lasciando invariati tutti gli altri metadati letti da INI (ITI-18). "
+					+ "Un rifiuto di INI non genera errore: la risposta ha esito=false e message con l'errore di INI.")
+	@ApiResponse(content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = IniTraceResponseDTO.class)))
+	@ApiResponses(value = { @ApiResponse(responseCode = "200", description = "Esito dell'aggiornamento (esito/message)", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = IniTraceResponseDTO.class))),
+			@ApiResponse(responseCode = "400", description = "Bad Request", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ErrorResponseDTO.class))),
+			@ApiResponse(responseCode = "500", description = "Internal Server Error", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ErrorResponseDTO.class))) })
+	IniTraceResponseDTO updateEdsPublished(@PathVariable(required = true, name = "idDoc") String idDoc,
+			@RequestBody UpdateEdsPublishedRequestDTO requestBody, HttpServletRequest request);
 
 }

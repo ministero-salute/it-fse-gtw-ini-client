@@ -57,4 +57,9 @@ public interface IIniInvocationMockedSRV {
 	 * Restituisce un esito positivo con il warning R220 simulato.
 	 */
 	IniResponseDTO updateOscuramentoByRequestBody(UpdateOscuramentoRequestDTO updateRequestDTO);
+
+	/**
+	 * Versione mock di updateEdsPublished: esito positivo senza chiamare INI.
+	 */
+	IniResponseDTO updateEdsPublished(String idDoc, UpdateEdsPublishedRequestDTO requestDTO);
 }

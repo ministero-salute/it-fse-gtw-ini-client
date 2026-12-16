@@ -35,6 +35,7 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.IniResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.JWTPayloadDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.JWTTokenDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.MergedMetadatiRequestDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateEdsPublishedRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateOscuramentoRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetDocumentMetadataResponseDTO;
@@ -188,6 +189,12 @@ public class IniInvocationMockedSRV implements IIniInvocationMockedSRV {
 		IniResponseDTO out = new IniResponseDTO();
 		out.setMessage("R220 - The requestor is RDA for the patient");
 		return out;
+	}
+
+	@Override
+	public IniResponseDTO updateEdsPublished(String idDoc, UpdateEdsPublishedRequestDTO requestDTO) {
+		mockLog(requestDTO.getWorkflowInstanceId(), ProcessorOperationEnum.UPDATE, new Date());
+		return new IniResponseDTO();
 	}
 
 	private void mockLog(String workflowInstanceId, ProcessorOperationEnum operation, Date startDateOperation) {

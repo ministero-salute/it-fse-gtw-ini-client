@@ -45,6 +45,7 @@ import it.finanze.sanita.fse2.ms.iniclient.dto.IniAuditsDto;
 import it.finanze.sanita.fse2.ms.iniclient.dto.IniResponseDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.JWTTokenDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.MergedMetadatiRequestDTO;
+import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateEdsPublishedRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateOscuramentoRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.UpdateRequestDTO;
 import it.finanze.sanita.fse2.ms.iniclient.dto.response.GetDocumentMetadataResponseDTO;
@@ -58,6 +59,8 @@ import it.finanze.sanita.fse2.ms.iniclient.enums.ProcessorOperationEnum;
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.NotFoundException;
 import it.finanze.sanita.fse2.ms.iniclient.repository.entity.IniEdsInvocationETY;
 import it.finanze.sanita.fse2.ms.iniclient.repository.entity.IssuerETY;
+import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.InputValidationException;
+import it.finanze.sanita.fse2.ms.iniclient.utility.StringUtility;
 import it.finanze.sanita.fse2.ms.iniclient.service.IAuditIniSrv;
 import it.finanze.sanita.fse2.ms.iniclient.service.IIniInvocationMockedSRV;
 import it.finanze.sanita.fse2.ms.iniclient.service.IIniInvocationSRV;
@@ -532,6 +535,37 @@ public class IniOperationCTL extends AbstractCTL implements IIniOperationCTL {
 		log.info(Constants.Logs.END_UPDATE_LOG, Constants.Logs.UPDATE, Constants.Logs.TRACE_ID_LOG, traceInfoDTO.getTraceID());
 		boolean mockUar = isMockUar(requestBody.getToken().getIss(), issuer);
 		return new IniTraceResponseDTO(getLogTraceInfo(), res.getEsito(), res.getMessage(),mockUar);
+	}
+
+	@Override
+	public IniTraceResponseDTO updateEdsPublished(final String idDoc, final UpdateEdsPublishedRequestDTO requestBody, HttpServletRequest request) {
+		if (StringUtility.isNullOrEmpty(idDoc)) {
+			throw new InputValidationException("Il campo idDoc deve essere valorizzato");
+		}
+		if (requestBody == null || requestBody.getToken() == null) {
+			throw new InputValidationException("Il campo token deve essere valorizzato");
+		}
+		if (!"TRUE".equals(requestBody.getEdsPublished()) && !"FALSE".equals(requestBody.getEdsPublished())) {
+			throw new InputValidationException("Il campo edsPublished deve valere TRUE o FALSE");
+		}
+
+		final LogTraceInfoDTO traceInfoDTO = getLogTraceInfo();
+		log.info(Constants.Logs.START_UPDATE_LOG, Constants.Logs.UPDATE, Constants.Logs.TRACE_ID_LOG, traceInfoDTO.getTraceID());
+
+		IniResponseDTO res;
+		IssuerETY issuer = null;
+		if (!iniCFG.isMockEnable()) {
+			res = iniInvocationSRV.updateEdsPublished(idDoc, requestBody);
+		} else {
+			issuer = issuserSRV.findByIssuer(requestBody.getToken().getIss());
+			boolean mocked = issuer == null || Boolean.TRUE.equals(issuer.getMock());
+			res = mocked ? iniMockInvocationSRV.updateEdsPublished(idDoc, requestBody)
+					: iniInvocationSRV.updateEdsPublished(idDoc, requestBody);
+		}
+
+		log.info(Constants.Logs.END_UPDATE_LOG, Constants.Logs.UPDATE, Constants.Logs.TRACE_ID_LOG, traceInfoDTO.getTraceID());
+		boolean mockUar = isMockUar(requestBody.getToken().getIss(), issuer);
+		return new IniTraceResponseDTO(getLogTraceInfo(), res.getEsito(), res.getMessage(), mockUar);
 	}
 
 }
