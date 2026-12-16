@@ -12,19 +12,26 @@ import com.sun.xml.ws.developer.WSBindingProvider;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.mockito.MockedConstruction;
 import it.finanze.sanita.fse2.ms.iniclient.TestConstants;
 import it.finanze.sanita.fse2.ms.iniclient.TestUtility;
 import it.finanze.sanita.fse2.ms.iniclient.client.impl.IniClient;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.ShieldAssertionEngine;
+import it.finanze.sanita.fse2.ms.iniclient.client.impl.shield.assertions.XPathUtility;
 import it.finanze.sanita.fse2.ms.iniclient.config.GovwayCfg;
+import it.finanze.sanita.fse2.ms.iniclient.config.IniCFG;
 import it.finanze.sanita.fse2.ms.iniclient.dto.*;
 import it.finanze.sanita.fse2.ms.iniclient.enums.*;
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.DocumentReferenceNotFoundException;
 import it.finanze.sanita.fse2.ms.iniclient.exceptions.base.BusinessException;
+import it.finanze.sanita.fse2.ms.iniclient.service.IConfigSRV;
+import it.finanze.sanita.fse2.ms.iniclient.service.ISecuritySRV;
+import it.finanze.sanita.fse2.ms.iniclient.service.impl.AuditIniSrv;
 import it.finanze.sanita.fse2.ms.iniclient.utility.RequestUtility;
 import it.finanze.sanita.fse2.ms.iniclient.utility.common.*;
 import ihe.iti.xds_b._2007.*;
 import ihe.iti.xds_b._2010.XDSDeletetWS;
+import ihe.iti.xds_b._2010.XDSDeletetWSService;
 import oasis.names.tc.ebxml_regrep.xsd.lcm._3.SubmitObjectsRequest;
 import oasis.names.tc.ebxml_regrep.xsd.query._3.AdhocQueryResponse;
 import oasis.names.tc.ebxml_regrep.xsd.rs._3.*;
@@ -38,22 +45,39 @@ class SoapTransportIsolationTest {
     XDSDeletetWS delete;
     SamlHeaderBuilderUtility headers;
     GovwayCfg gateway;
+    DocumentRegistryPortType queryPort;
+    MockedConstruction<DocumentRegistryService> registryServices;
+    MockedConstruction<UpdateDocumentRegistryService> updateServices;
+    MockedConstruction<XDSDeletetWSService> deleteServices;
     Map<String,Object> registryContext,referenceContext,updateContext,deleteContext;
     private <T> T port(Class<T> type){
-        return mock(type,withSettings().extraInterfaces(WSBindingProvider.class));
+        T port=mock(type,withSettings().extraInterfaces(WSBindingProvider.class));
+        Binding binding=mock(Binding.class);
+        when(((WSBindingProvider)port).getBinding()).thenReturn(binding);
+        when(binding.getHandlerChain()).thenReturn(new ArrayList<>());
+        return port;
     }
     private Map<String,Object> context(Object port){
         var context=new HashMap<String,Object>();when(((WSBindingProvider)port).getRequestContext()).thenReturn(context);return context;
     }
     @BeforeEach void setup(){
-        client=new IniClient();registry=port(DocumentRegistryPortType.class);reference=port(DocumentRegistryPortType.class);
+        registry=port(DocumentRegistryPortType.class);reference=port(DocumentRegistryPortType.class);
         update=port(UpdateDocumentRegistryPortType.class);delete=port(XDSDeletetWS.class);
         registryContext=context(registry);referenceContext=context(reference);updateContext=context(update);deleteContext=context(delete);
         headers=mock(SamlHeaderBuilderUtility.class);gateway=mock(GovwayCfg.class);
-        ReflectionTestUtils.setField(client,"documentRegistryPort",registry);ReflectionTestUtils.setField(client,"recuperoRiferimentoPort",reference);
-        ReflectionTestUtils.setField(client,"updateDocumentRegistryPort",update);ReflectionTestUtils.setField(client,"deletePort",delete);
-        ReflectionTestUtils.setField(client,"samlHeaderBuilderUtility",headers);ReflectionTestUtils.setField(client,"govwayCfg",gateway);
+        client=new IniClient(mock(IniCFG.class),headers,mock(ISecuritySRV.class),mock(AuditIniSrv.class),
+                mock(IConfigSRV.class),gateway,mock(XPathUtility.class),mock(ShieldAssertionEngine.class));
+        queryPort=registry;
+        registryServices=mockConstruction(DocumentRegistryService.class,(service,context)->
+                when(service.getDocumentRegistryPortSoap12()).thenReturn(queryPort));
+        updateServices=mockConstruction(UpdateDocumentRegistryService.class,(service,context)->
+                when(service.getDocumentRegistryUpdateDocumentSetPortSoap12()).thenReturn(update));
+        deleteServices=mockConstruction(XDSDeletetWSService.class,(service,context)->
+                when(service.getXDSDeletetWSSPort()).thenReturn(delete));
         when(headers.buildHeader(any(),any())).thenReturn(List.of());
+    }
+    @AfterEach void cleanup(){
+        deleteServices.close();updateServices.close();registryServices.close();
     }
     private void auth(boolean enabled){if(enabled){when(gateway.getGovwayUser()).thenReturn("user");when(gateway.getGovwayPass()).thenReturn("pass");}}
     private void assertContext(Map<String,Object> context,Date date,boolean auth){
@@ -94,9 +118,11 @@ class SoapTransportIsolationTest {
         assertSame(response,client.getReferenceUUID("oid","LeafClass",token));
         for(var action:List.of(ActionEnumType.READ_METADATA,ActionEnumType.READ_REFERENCE)){
             var date=new Date();
+            queryPort=action==ActionEnumType.READ_METADATA?registry:reference;
             assertSame(response,client.getReferenceMetadata("oid","ObjectRef",token,action,"workflow",date));
             assertContext(action==ActionEnumType.READ_METADATA?registryContext:referenceContext,date,auth);
         }
+        queryPort=registry;
         assertSame(response,client.getReferenceMetadata("oid","LeafClass",token,"workflow"));
         verify(headers,times(2)).buildHeader(argThat(t->t!=token&&t.getPayload().getAction_id().equals(ActionEnumType.READ_METADATA.getActionId())),eq(ActionEnumType.READ_METADATA));
     }
